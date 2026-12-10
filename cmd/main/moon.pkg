@@ -1,0 +1,5 @@
+// import {
+//   "ksmeo68/diceexpr" @lib,
+// }
+
+pkgtype(kind: "executable")
