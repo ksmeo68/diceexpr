@@ -2,6 +2,9 @@
 package "ksmeo68/diceexpr"
 
 // Values
+pub fn parse_ndm(String) -> (Int32, Int32)?
+
+pub fn roll_ndm(String) -> Int32?
 
 // Errors
 
