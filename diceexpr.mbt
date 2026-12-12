@@ -61,3 +61,49 @@ pub fn roll_ndm(expr : String) -> Int? {
     }
   }
 }
+
+///|
+/// 读懂 NdM、NdM+K 或 NdM-K。
+/// 返回 (个数, 面数, 修正值)。没有加减时，修正值是 0。
+/// 例如 "2d6+3" 得到 Some((2, 6, 3))，"2d6-1" 得到 Some((2, 6, -1))。
+/// 写法不对时返回 None。
+pub fn parse_ndm_mod(expr : String) -> (Int, Int, Int)? {
+  match expr.split_once("+") {
+    Some((dice, mod_text)) =>
+      match (parse_ndm(dice.to_owned()), parse_positive(mod_text)) {
+        (Some((count, sides)), Some(modifier)) => Some((count, sides, modifier))
+        _ => None
+      }
+    None =>
+      match expr.split_once("-") {
+        Some((dice, mod_text)) =>
+          match (parse_ndm(dice.to_owned()), parse_positive(mod_text)) {
+            (Some((count, sides)), Some(modifier)) => Some((count, sides, -modifier))
+            _ => None
+          }
+        None =>
+          match parse_ndm(expr) {
+            Some((count, sides)) => Some((count, sides, 0))
+            None => None
+          }
+      }
+  }
+}
+
+///|
+/// 读懂 NdM、NdM+K 或 NdM-K，掷骰后加上修正值。
+/// 例如 "2d6+3" 先掷 2 个 6 面骰，把点数加起来，再加 3。
+/// "2d6-1" 是掷完以后减 1。
+/// 写法不对时返回 None。
+pub fn roll_ndm_mod(expr : String) -> Int? {
+  match parse_ndm_mod(expr) {
+    None => None
+    Some((count, sides, modifier)) => {
+      let mut total = 0
+      for _ in 0..<count {
+        total = total + roll_one(sides)
+      }
+      Some(total + modifier)
+    }
+  }
+}
