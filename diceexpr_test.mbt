@@ -62,3 +62,36 @@ test "带修正的掷骰结果在合理范围" {
   }
   assert_eq(@diceexpr.roll_ndm_mod("2d6+"), None)
 }
+
+///|
+/// kh 和 kl 应该被读成个数、面数、保留几个，以及是否保留最高。
+test "读懂保留最高或最低" {
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kh3"), Some((4, 6, 3, true)))
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kl1"), Some((4, 6, 1, false)))
+}
+
+///|
+/// 保留个数比骰子个数还多，或者保留后面缺数字，都应该读不懂。
+test "保留写法不对时读不懂" {
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kh5"), None)
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kh"), None)
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kl0"), None)
+  assert_eq(@diceexpr.parse_ndm_keep("2d6"), None)
+}
+
+///|
+/// 4d6kh3 掷 30 次，留下最高的 3 个，结果应该在 3 到 18 之间。
+/// 4d6kl1 掷 30 次，只留下最低的 1 个，结果应该在 1 到 6 之间。
+test "保留后的掷骰结果在合理范围" {
+  for _ in 0..<30 {
+    match @diceexpr.roll_ndm_keep("4d6kh3") {
+      Some(total) => assert_true(total >= 3 && total <= 18)
+      None => fail("4d6kh3 应该能掷出来")
+    }
+    match @diceexpr.roll_ndm_keep("4d6kl1") {
+      Some(total) => assert_true(total >= 1 && total <= 6)
+      None => fail("4d6kl1 应该能掷出来")
+    }
+  }
+  assert_eq(@diceexpr.roll_ndm_keep("4d6kh5"), None)
+}

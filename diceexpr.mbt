@@ -107,3 +107,84 @@ pub fn roll_ndm_mod(expr : String) -> Int? {
     }
   }
 }
+
+///|
+/// 读懂 NdMkhK 或 NdMklK。
+/// 返回 (个数, 面数, 保留几个, 是否保留最高)。
+/// kh 表示保留最高的几个，这一项是 true；kl 表示保留最低的几个，这一项是 false。
+/// 例如 "4d6kh3" 得到 Some((4, 6, 3, true))，"4d6kl1" 得到 Some((4, 6, 1, false))。
+/// 保留的个数比骰子个数还多，或者写法不对时，返回 None。
+pub fn parse_ndm_keep(expr : String) -> (Int, Int, Int, Bool)? {
+  match expr.split_once("kh") {
+    Some((dice, keep_text)) =>
+      match (parse_ndm(dice.to_owned()), parse_positive(keep_text)) {
+        (Some((count, sides)), Some(keep)) =>
+          if keep > count {
+            None
+          } else {
+            Some((count, sides, keep, true))
+          }
+        _ => None
+      }
+    None =>
+      match expr.split_once("kl") {
+        Some((dice, keep_text)) =>
+          match (parse_ndm(dice.to_owned()), parse_positive(keep_text)) {
+            (Some((count, sides)), Some(keep)) =>
+              if keep > count {
+                None
+              } else {
+                Some((count, sides, keep, false))
+              }
+            _ => None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+/// 把一组点数从小到大排好。
+/// 做法是从左到右看，如果前面的比后面的大，就交换位置。
+fn sort_ascending(values : Array[Int]) -> Unit {
+  for i in 0..<values.length() {
+    for j in (i + 1)..<values.length() {
+      if values[i] > values[j] {
+        let tmp = values[i]
+        values[i] = values[j]
+        values[j] = tmp
+      }
+    }
+  }
+}
+
+///|
+/// 读懂 NdMkhK 或 NdMklK，掷骰后只把留下的点数加起来。
+/// 例如 "4d6kh3" 掷 4 个 6 面骰，留下最高的 3 个再相加。
+/// "4d6kl1" 掷 4 个 6 面骰，只留下最低的 1 个。
+/// 写法不对时返回 None。
+pub fn roll_ndm_keep(expr : String) -> Int? {
+  match parse_ndm_keep(expr) {
+    None => None
+    Some((count, sides, keep, highest)) => {
+      let rolls : Array[Int] = []
+      for _ in 0..<count {
+        rolls.push(roll_one(sides))
+      }
+      sort_ascending(rolls)
+      let mut total = 0
+      if highest {
+        // 从小到大排好后，最高的 keep 个在最后面
+        for i in (count - keep)..<count {
+          total = total + rolls[i]
+        }
+      } else {
+        // 最低的 keep 个在最前面
+        for i in 0..<keep {
+          total = total + rolls[i]
+        }
+      }
+      Some(total)
+    }
+  }
+}
