@@ -188,3 +188,109 @@ pub fn roll_ndm_keep(expr : String) -> Int? {
     }
   }
 }
+///|
+/// 把一组点数连成一段文字，中间用逗号隔开。
+/// 例如 [2, 6, 4] 会变成 "2, 6, 4"。
+fn join_rolls(values : Array[Int]) -> String {
+  let mut text = ""
+  for i in 0..<values.length() {
+    if i > 0 {
+      text = text + ", "
+    }
+    text = text + values[i].to_string()
+  }
+  text
+}
+
+///|
+/// 读懂骰子表达式并掷骰，再把掷骰过程写成一段说明。
+/// 支持 "2d6"、"2d6+3"、"2d6-1"、"4d6kh3"、"4d6kl1"。
+/// 说明里会写出每个骰子掷出的点数；有保留时，还会写出留下和丢掉的点数；最后写出总和。
+/// 写法不对时返回 None。
+pub fn explain(expr : String) -> String? {
+  match parse_ndm_keep(expr) {
+    Some((count, sides, keep, highest)) => {
+      // 先按掷出的先后顺序记下每个点数
+      let rolls : Array[Int] = []
+      for _ in 0..<count {
+        rolls.push(roll_one(sides))
+      }
+      // 另存一份，从小到大排好，用来分出留下和丢掉的点数
+      let ordered = rolls.copy()
+      sort_ascending(ordered)
+      let kept : Array[Int] = []
+      let dropped : Array[Int] = []
+      if highest {
+        // 保留最高：排好后前面的是丢掉的，后面的是留下的
+        for i in 0..<ordered.length() {
+          if i < count - keep {
+            dropped.push(ordered[i])
+          } else {
+            kept.push(ordered[i])
+          }
+        }
+      } else {
+        // 保留最低：排好后前面的是留下的，后面的是丢掉的
+        for i in 0..<ordered.length() {
+          if i < keep {
+            kept.push(ordered[i])
+          } else {
+            dropped.push(ordered[i])
+          }
+        }
+      }
+      let mut total = 0
+      for value in kept {
+        total = total + value
+      }
+      let keep_word = if highest { "保留最高" } else { "保留最低" }
+      Some(
+        expr +
+        "：掷出 " +
+        join_rolls(rolls) +
+        "；" +
+        keep_word +
+        " " +
+        keep.to_string() +
+        " 个，留下 " +
+        join_rolls(kept) +
+        "，丢掉 " +
+        join_rolls(dropped) +
+        "；总和 " +
+        total.to_string(),
+      )
+    }
+    None =>
+      match parse_ndm_mod(expr) {
+        None => None
+        Some((count, sides, modifier)) => {
+          let rolls : Array[Int] = []
+          let mut dice_total = 0
+          for _ in 0..<count {
+            let value = roll_one(sides)
+            rolls.push(value)
+            dice_total = dice_total + value
+          }
+          let total = dice_total + modifier
+          if modifier == 0 {
+            Some(
+              expr + "：掷出 " + join_rolls(rolls) + "；总和 " + total.to_string(),
+            )
+          } else {
+            // 正的修正值前面补一个加号，负的本身就带减号
+            let sign = if modifier > 0 { "+" } else { "" }
+            Some(
+              expr +
+              "：掷出 " +
+              join_rolls(rolls) +
+              "；修正 " +
+              sign +
+              modifier.to_string() +
+              "；总和 " +
+              total.to_string(),
+            )
+          }
+        }
+      }
+  }
+}

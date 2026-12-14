@@ -95,3 +95,49 @@ test "保留后的掷骰结果在合理范围" {
   }
   assert_eq(@diceexpr.roll_ndm_keep("4d6kh5"), None)
 }
+
+///|
+/// 解释 2d6 时，说明里应该有“掷出”和“总和”，并且以“2d6：”开头。
+test "解释 2d6 的掷骰过程" {
+  match @diceexpr.explain("2d6") {
+    Some(text) => {
+      assert_true(text.has_prefix("2d6："))
+      assert_true(text.contains("掷出"))
+      assert_true(text.contains("总和"))
+    }
+    None => fail("2d6 应该能解释出来")
+  }
+}
+
+///|
+/// 解释带加减的写法时，说明里应该写出修正值。
+/// 写法不对时应该返回 None。
+test "解释带修正的掷骰过程" {
+  match @diceexpr.explain("2d6+3") {
+    Some(text) => assert_true(text.contains("修正 +3"))
+    None => fail("2d6+3 应该能解释出来")
+  }
+  match @diceexpr.explain("2d6-1") {
+    Some(text) => assert_true(text.contains("修正 -1"))
+    None => fail("2d6-1 应该能解释出来")
+  }
+  assert_eq(@diceexpr.explain("abc"), None)
+}
+
+///|
+/// 解释 4d6kh3 和 4d6kl1 时，说明里应该写出保留方式、留下的点数和丢掉的点数。
+test "解释保留最高或最低的掷骰过程" {
+  match @diceexpr.explain("4d6kh3") {
+    Some(text) => {
+      assert_true(text.contains("保留最高 3 个"))
+      assert_true(text.contains("留下"))
+      assert_true(text.contains("丢掉"))
+    }
+    None => fail("4d6kh3 应该能解释出来")
+  }
+  match @diceexpr.explain("4d6kl1") {
+    Some(text) => assert_true(text.contains("保留最低 1 个"))
+    None => fail("4d6kl1 应该能解释出来")
+  }
+  assert_eq(@diceexpr.explain("4d6kh5"), None)
+}
