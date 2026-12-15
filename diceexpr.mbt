@@ -4,7 +4,7 @@
 ///|
 /// 把一段只含数字的文字变成正整数。
 /// 空文字、含有数字以外的字符、或者结果是 0，都算失败，返回 None。
-fn parse_positive(text : StringView) -> Int? {
+fn parse_positive(text : StringView) -> Int32? {
   if text.length() == 0 {
     return None
   }
@@ -28,7 +28,7 @@ fn parse_positive(text : StringView) -> Int? {
 /// 读懂 NdM。N 是骰子个数，M 是每个骰子的面数。
 /// 例如 "2d6" 会得到 Some((2, 6))。
 /// 写法不对时返回 None。
-pub fn parse_ndm(expr : String) -> (Int, Int)? {
+pub fn parse_ndm(expr : String) -> (Int32, Int32)? {
   match expr.split_once("d") {
     None => None
     Some((left, right)) =>
@@ -41,7 +41,7 @@ pub fn parse_ndm(expr : String) -> (Int, Int)? {
 
 ///|
 /// 掷一个 M 面骰，结果是 1 到 M。
-fn roll_one(sides : Int) -> Int {
+fn roll_one(sides : Int32) -> Int32 {
   @random.int32(limit=sides) + 1
 }
 
@@ -49,7 +49,7 @@ fn roll_one(sides : Int) -> Int {
 /// 读懂 NdM，并掷出这些骰子的点数总和。
 /// 例如 "2d6" 会掷 2 个 6 面骰，把两个点数加起来。
 /// 写法不对时返回 None。
-pub fn roll_ndm(expr : String) -> Int? {
+pub fn roll_ndm(expr : String) -> Int32? {
   match parse_ndm(expr) {
     None => None
     Some((count, sides)) => {
@@ -67,7 +67,7 @@ pub fn roll_ndm(expr : String) -> Int? {
 /// 返回 (个数, 面数, 修正值)。没有加减时，修正值是 0。
 /// 例如 "2d6+3" 得到 Some((2, 6, 3))，"2d6-1" 得到 Some((2, 6, -1))。
 /// 写法不对时返回 None。
-pub fn parse_ndm_mod(expr : String) -> (Int, Int, Int)? {
+pub fn parse_ndm_mod(expr : String) -> (Int32, Int32, Int32)? {
   match expr.split_once("+") {
     Some((dice, mod_text)) =>
       match (parse_ndm(dice.to_owned()), parse_positive(mod_text)) {
@@ -78,7 +78,8 @@ pub fn parse_ndm_mod(expr : String) -> (Int, Int, Int)? {
       match expr.split_once("-") {
         Some((dice, mod_text)) =>
           match (parse_ndm(dice.to_owned()), parse_positive(mod_text)) {
-            (Some((count, sides)), Some(modifier)) => Some((count, sides, -modifier))
+            (Some((count, sides)), Some(modifier)) =>
+              Some((count, sides, -modifier))
             _ => None
           }
         None =>
@@ -95,7 +96,7 @@ pub fn parse_ndm_mod(expr : String) -> (Int, Int, Int)? {
 /// 例如 "2d6+3" 先掷 2 个 6 面骰，把点数加起来，再加 3。
 /// "2d6-1" 是掷完以后减 1。
 /// 写法不对时返回 None。
-pub fn roll_ndm_mod(expr : String) -> Int? {
+pub fn roll_ndm_mod(expr : String) -> Int32? {
   match parse_ndm_mod(expr) {
     None => None
     Some((count, sides, modifier)) => {
@@ -114,7 +115,7 @@ pub fn roll_ndm_mod(expr : String) -> Int? {
 /// kh 表示保留最高的几个，这一项是 true；kl 表示保留最低的几个，这一项是 false。
 /// 例如 "4d6kh3" 得到 Some((4, 6, 3, true))，"4d6kl1" 得到 Some((4, 6, 1, false))。
 /// 保留的个数比骰子个数还多，或者写法不对时，返回 None。
-pub fn parse_ndm_keep(expr : String) -> (Int, Int, Int, Bool)? {
+pub fn parse_ndm_keep(expr : String) -> (Int32, Int32, Int32, Bool)? {
   match expr.split_once("kh") {
     Some((dice, keep_text)) =>
       match (parse_ndm(dice.to_owned()), parse_positive(keep_text)) {
@@ -146,7 +147,7 @@ pub fn parse_ndm_keep(expr : String) -> (Int, Int, Int, Bool)? {
 ///|
 /// 把一组点数从小到大排好。
 /// 做法是从左到右看，如果前面的比后面的大，就交换位置。
-fn sort_ascending(values : Array[Int]) -> Unit {
+fn sort_ascending(values : Array[Int32]) -> Unit {
   for i in 0..<values.length() {
     for j in (i + 1)..<values.length() {
       if values[i] > values[j] {
@@ -163,11 +164,11 @@ fn sort_ascending(values : Array[Int]) -> Unit {
 /// 例如 "4d6kh3" 掷 4 个 6 面骰，留下最高的 3 个再相加。
 /// "4d6kl1" 掷 4 个 6 面骰，只留下最低的 1 个。
 /// 写法不对时返回 None。
-pub fn roll_ndm_keep(expr : String) -> Int? {
+pub fn roll_ndm_keep(expr : String) -> Int32? {
   match parse_ndm_keep(expr) {
     None => None
     Some((count, sides, keep, highest)) => {
-      let rolls : Array[Int] = []
+      let rolls : Array[Int32] = []
       for _ in 0..<count {
         rolls.push(roll_one(sides))
       }
@@ -188,10 +189,11 @@ pub fn roll_ndm_keep(expr : String) -> Int? {
     }
   }
 }
+
 ///|
 /// 把一组点数连成一段文字，中间用逗号隔开。
 /// 例如 [2, 6, 4] 会变成 "2, 6, 4"。
-fn join_rolls(values : Array[Int]) -> String {
+fn join_rolls(values : Array[Int32]) -> String {
   let mut text = ""
   for i in 0..<values.length() {
     if i > 0 {
@@ -211,15 +213,15 @@ pub fn explain(expr : String) -> String? {
   match parse_ndm_keep(expr) {
     Some((count, sides, keep, highest)) => {
       // 先按掷出的先后顺序记下每个点数
-      let rolls : Array[Int] = []
+      let rolls : Array[Int32] = []
       for _ in 0..<count {
         rolls.push(roll_one(sides))
       }
       // 另存一份，从小到大排好，用来分出留下和丢掉的点数
       let ordered = rolls.copy()
       sort_ascending(ordered)
-      let kept : Array[Int] = []
-      let dropped : Array[Int] = []
+      let kept : Array[Int32] = []
+      let dropped : Array[Int32] = []
       if highest {
         // 保留最高：排好后前面的是丢掉的，后面的是留下的
         for i in 0..<ordered.length() {
@@ -264,7 +266,7 @@ pub fn explain(expr : String) -> String? {
       match parse_ndm_mod(expr) {
         None => None
         Some((count, sides, modifier)) => {
-          let rolls : Array[Int] = []
+          let rolls : Array[Int32] = []
           let mut dice_total = 0
           for _ in 0..<count {
             let value = roll_one(sides)
@@ -274,7 +276,11 @@ pub fn explain(expr : String) -> String? {
           let total = dice_total + modifier
           if modifier == 0 {
             Some(
-              expr + "：掷出 " + join_rolls(rolls) + "；总和 " + total.to_string(),
+              expr +
+              "：掷出 " +
+              join_rolls(rolls) +
+              "；总和 " +
+              total.to_string(),
             )
           } else {
             // 正的修正值前面补一个加号，负的本身就带减号
@@ -293,4 +299,141 @@ pub fn explain(expr : String) -> String? {
         }
       }
   }
+}
+
+///|
+/// 算出 NdM 的每个总和各有多少种掷法。
+/// 返回的数组里，下标就是总和，里面的数是这种总和有多少种掷法。
+/// 例如 "2d6" 时，下标 7 的值是 6，因为两个骰子凑成 7 有 6 种。
+/// 这一步只支持 NdM。写法不对时返回 None。
+pub fn distribution_ndm(expr : String) -> Array[Int32]? {
+  match parse_ndm(expr) {
+    None => None
+    Some((count, sides)) => {
+      let max_sum = count * sides
+      // current[s] 表示：目前已经算进去的骰子，总和为 s 的掷法有多少种
+      let mut current : Array[Int32] = []
+      for _ in 0..<(max_sum + 1) {
+        current.push(0)
+      }
+      // 还没掷任何骰子时，总和 0 只有 1 种情况
+      current[0] = 1
+      for _ in 0..<count {
+        let next : Array[Int32] = []
+        for _ in 0..<(max_sum + 1) {
+          next.push(0)
+        }
+        for sum in 0..<(max_sum + 1) {
+          if current[sum] != 0 {
+            // 再掷一个骰子，点数可以是 1 到 sides
+            for face in 1..<(sides + 1) {
+              let target = sum + face
+              if target <= max_sum {
+                next[target] = next[target] + current[sum]
+              }
+            }
+          }
+        }
+        current = next
+      }
+      Some(current)
+    }
+  }
+}
+
+///|
+/// 算出骰子表达式每个总和各有多少种掷法。
+/// 支持 "2d6"、"2d6+3"、"2d6-1"、"4d6kh3"、"4d6kl1"。
+/// 返回一组 (总和, 掷法数量)，按总和从小到大排列。
+/// 加减修正只是把每个总和整体移动，不会改变各自有多少种掷法。
+/// 例如 "2d6+3" 的总和从 5 到 15，其中 10 有 6 种。
+/// 写法不对时返回 None。
+pub fn distribution(expr : String) -> Array[(Int32, Int32)]? {
+  match parse_ndm_keep(expr) {
+    Some((count, sides, keep, highest)) =>
+      distribution_keep(count, sides, keep, highest)
+    None => distribution_plain(expr)
+  }
+}
+
+///|
+/// 算出不带保留的骰子表达式，每个总和各有多少种掷法。
+/// 支持 "2d6"、"2d6+3"、"2d6-1"。
+fn distribution_plain(expr : String) -> Array[(Int32, Int32)]? {
+  match parse_ndm_mod(expr) {
+    None => None
+    Some((count, sides, modifier)) => {
+      // 先按没有修正的 NdM 算出分布，再用个数和面数重新拼回表达式
+      let dice = count.to_string() + "d" + sides.to_string()
+      match distribution_ndm(dice) {
+        None => None
+        Some(ways) => {
+          let result : Array[(Int32, Int32)] = []
+          for sum in 0..<ways.length() {
+            if ways[sum] != 0 {
+              result.push((sum + modifier, ways[sum]))
+            }
+          }
+          Some(result)
+        }
+      }
+    }
+  }
+}
+
+///|
+/// 算出带保留的骰子表达式，每个总和各有多少种掷法。
+/// 支持 "4d6kh3"、"4d6kl1" 这类写法。
+/// 做法是把每一种可能的掷法都列出来，按保留规则算出总和，再统计每个总和出现了几次。
+/// 骰子太多、列不完时返回 None，避免算得太久。
+fn distribution_keep(
+  count : Int32,
+  sides : Int32,
+  keep : Int32,
+  highest : Bool,
+) -> Array[(Int32, Int32)]? {
+  // 所有掷法的数量是 sides 的 count 次方
+  let mut total_outcomes = 1
+  for _ in 0..<count {
+    total_outcomes = total_outcomes * sides
+    if total_outcomes > 1000000 {
+      return None
+    }
+  }
+  // ways[s] 记录总和为 s 的掷法有多少种。保留的点数最多是 keep * sides
+  let max_sum = keep * sides
+  let ways : Array[Int32] = []
+  for _ in 0..<(max_sum + 1) {
+    ways.push(0)
+  }
+  for outcome in 0..<total_outcomes {
+    // 把编号 outcome 拆成每个骰子的点数，每个点数在 1 到 sides 之间
+    let rolls : Array[Int32] = []
+    let mut rest = outcome
+    for _ in 0..<count {
+      rolls.push(rest % sides + 1)
+      rest = rest / sides
+    }
+    sort_ascending(rolls)
+    let mut sum = 0
+    if highest {
+      // 保留最高：排好后取最后 keep 个
+      for i in (count - keep)..<count {
+        sum = sum + rolls[i]
+      }
+    } else {
+      // 保留最低：排好后取最前 keep 个
+      for i in 0..<keep {
+        sum = sum + rolls[i]
+      }
+    }
+    ways[sum] = ways[sum] + 1
+  }
+  let result : Array[(Int32, Int32)] = []
+  for sum in 0..<ways.length() {
+    if ways[sum] != 0 {
+      result.push((sum, ways[sum]))
+    }
+  }
+  Some(result)
 }

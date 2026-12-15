@@ -141,3 +141,120 @@ test "解释保留最高或最低的掷骰过程" {
   }
   assert_eq(@diceexpr.explain("4d6kh5"), None)
 }
+
+///|
+/// "2d6" 的总和从 2 到 12。
+/// 每种总和的掷法数量应该是 1、2、3、4、5、6、5、4、3、2、1。
+/// 下标 0 和 1 不可能出现，所以是 0。
+test "算出 2d6 每种总和的掷法数量" {
+  let expected = [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]
+  assert_eq(@diceexpr.distribution_ndm("2d6"), Some(expected))
+}
+
+///|
+/// 写法不对时，不应该算出分布。
+test "写法不对时算不出分布" {
+  assert_eq(@diceexpr.distribution_ndm("2d"), None)
+  assert_eq(@diceexpr.distribution_ndm("hello"), None)
+}
+
+///|
+/// "2d6+3" 的总和从 5 到 15。
+/// 掷法数量和 "2d6" 一样，只是每个总和都加了 3。
+test "算出 2d6+3 每种总和的掷法数量" {
+  let expected = [
+    (5, 1),
+    (6, 2),
+    (7, 3),
+    (8, 4),
+    (9, 5),
+    (10, 6),
+    (11, 5),
+    (12, 4),
+    (13, 3),
+    (14, 2),
+    (15, 1),
+  ]
+  assert_eq(@diceexpr.distribution("2d6+3"), Some(expected))
+}
+
+///|
+/// "2d6-1" 的总和从 1 到 11。
+/// 掷法数量和 "2d6" 一样，只是每个总和都减了 1。
+test "算出 2d6-1 每种总和的掷法数量" {
+  let expected = [
+    (1, 1),
+    (2, 2),
+    (3, 3),
+    (4, 4),
+    (5, 5),
+    (6, 6),
+    (7, 5),
+    (8, 4),
+    (9, 3),
+    (10, 2),
+    (11, 1),
+  ]
+  assert_eq(@diceexpr.distribution("2d6-1"), Some(expected))
+}
+
+///|
+/// 没有修正的 "2d6" 也应该能用这个函数算出来。
+/// 写法不对时返回 None。
+test "distribution 也能算 2d6，写错时返回 None" {
+  let expected = [
+    (2, 1),
+    (3, 2),
+    (4, 3),
+    (5, 4),
+    (6, 5),
+    (7, 6),
+    (8, 5),
+    (9, 4),
+    (10, 3),
+    (11, 2),
+    (12, 1),
+  ]
+  assert_eq(@diceexpr.distribution("2d6"), Some(expected))
+  assert_eq(@diceexpr.distribution("2d6+"), None)
+  assert_eq(@diceexpr.distribution("hello"), None)
+}
+
+///|
+/// "4d6kh3" 一共有 6×6×6×6 = 1296 种掷法。
+/// 留下最高的 3 个后，总和从 3 到 18，最常见的是 13。
+test "算出 4d6kh3 每种总和的掷法数量" {
+  let expected = [
+    (3, 1),
+    (4, 4),
+    (5, 10),
+    (6, 21),
+    (7, 38),
+    (8, 62),
+    (9, 91),
+    (10, 122),
+    (11, 148),
+    (12, 167),
+    (13, 172),
+    (14, 160),
+    (15, 131),
+    (16, 94),
+    (17, 54),
+    (18, 21),
+  ]
+  assert_eq(@diceexpr.distribution("4d6kh3"), Some(expected))
+}
+
+///|
+/// "4d6kl1" 只留下最低的 1 个，总和就是 1 到 6。
+/// 结果偏向小的点数：总和 1 有 671 种，总和 6 只有 1 种。
+test "算出 4d6kl1 每种总和的掷法数量" {
+  let expected = [(1, 671), (2, 369), (3, 175), (4, 65), (5, 15), (6, 1)]
+  assert_eq(@diceexpr.distribution("4d6kl1"), Some(expected))
+}
+
+///|
+/// 保留的个数比骰子个数还多时，写法不对，应该算不出分布。
+test "保留个数太多时算不出分布" {
+  assert_eq(@diceexpr.distribution("4d6kh5"), None)
+}
