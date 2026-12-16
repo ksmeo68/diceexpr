@@ -1,5 +1,6 @@
-// import {
-//   "ksmeo68/diceexpr" @lib,
-// }
+import {
+  "ksmeo68/diceexpr" @lib,
+  "moonbitlang/core/env",
+}
 
 pkgtype(kind: "executable")
