@@ -8,6 +8,8 @@ pub fn distribution_ndm(String) -> Array[Int32]?
 
 pub fn explain(String) -> String?
 
+pub fn format_distribution(String) -> String?
+
 pub fn parse_ndm(String) -> (Int32, Int32)?
 
 pub fn parse_ndm_keep(String) -> (Int32, Int32, Int32, Bool)?

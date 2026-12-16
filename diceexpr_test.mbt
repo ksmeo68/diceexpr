@@ -258,3 +258,16 @@ test "算出 4d6kl1 每种总和的掷法数量" {
 test "保留个数太多时算不出分布" {
   assert_eq(@diceexpr.distribution("4d6kh5"), None)
 }
+
+///|
+/// 1d6 每一面都是 1 种，约占 16.6%。
+test "把 1d6 的概率分布写成文字" {
+  let expected = "1d6 的概率分布，一共 6 种掷法：\n  总和 1：1 种，约 16.6%\n  总和 2：1 种，约 16.6%\n  总和 3：1 种，约 16.6%\n  总和 4：1 种，约 16.6%\n  总和 5：1 种，约 16.6%\n  总和 6：1 种，约 16.6%"
+  assert_eq(@diceexpr.format_distribution("1d6"), Some(expected))
+}
+
+///|
+/// 写法不对时，写不出概率分布文字。
+test "写法不对时写不出概率分布文字" {
+  assert_eq(@diceexpr.format_distribution("abc"), None)
+}

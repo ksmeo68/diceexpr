@@ -47,26 +47,8 @@ fn print_roll(expr : String) -> Unit {
 
 ///|
 fn print_distribution(expr : String) -> Unit {
-  match @lib.distribution(expr) {
+  match @lib.format_distribution(expr) {
+    Some(text) => println(text)
     None => println("看不懂这个表达式：" + expr)
-    Some(rows) => {
-      let mut total = 0
-      for row in rows {
-        let (_sum, ways) = row
-        total = total + ways
-      }
-      println(
-        expr +
-        " 的概率分布，一共 " +
-        total.to_string() +
-        " 种掷法：",
-      )
-      for row in rows {
-        let (sum, ways) = row
-        println(
-          "  总和 " + sum.to_string() + "：" + ways.to_string() + " 种",
-        )
-      }
-    }
   }
 }

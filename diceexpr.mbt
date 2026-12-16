@@ -437,3 +437,42 @@ fn distribution_keep(
   }
   Some(result)
 }
+
+///|
+/// 把概率分布整理成一段可以直接打印的文字。
+/// 每一行写出总和、有多少种掷法，以及大约占百分之多少。
+/// 写法不对时返回 None。
+pub fn format_distribution(expr : String) -> String? {
+  match distribution(expr) {
+    None => None
+    Some(rows) => {
+      let mut total = 0
+      for row in rows {
+        let (_sum, ways) = row
+        total = total + ways
+      }
+      let mut text = expr +
+        " 的概率分布，一共 " +
+        total.to_string() +
+        " 种掷法："
+      for row in rows {
+        let (sum, ways) = row
+        // 先放大 1000 倍再除，得到保留一位小数的百分比
+        let tenths = ways * 1000 / total
+        let whole = tenths / 10
+        let frac = tenths % 10
+        text = text +
+          "\n  总和 " +
+          sum.to_string() +
+          "：" +
+          ways.to_string() +
+          " 种，约 " +
+          whole.to_string() +
+          "." +
+          frac.to_string() +
+          "%"
+      }
+      Some(text)
+    }
+  }
+}
