@@ -271,3 +271,42 @@ test "把 1d6 的概率分布写成文字" {
 test "写法不对时写不出概率分布文字" {
   assert_eq(@diceexpr.format_distribution("abc"), None)
 }
+
+///|
+/// 空文字、前后有空格、大写的 D，都应该读不懂。
+test "空文字、空格和大写 D 都读不懂" {
+  assert_eq(@diceexpr.parse_ndm(""), None)
+  assert_eq(@diceexpr.parse_ndm(" 2d6"), None)
+  assert_eq(@diceexpr.parse_ndm("2d6 "), None)
+  assert_eq(@diceexpr.parse_ndm("2D6"), None)
+  assert_eq(@diceexpr.explain(""), None)
+}
+
+///|
+/// 前面多写的 0 不影响数值，02d6 仍然是 2 个 6 面骰。
+/// 1d1 只有 1 个 1 面骰，结果只能是 1。
+test "前面的 0 和 1d1 也能读懂" {
+  assert_eq(@diceexpr.parse_ndm("02d6"), Some((2, 6)))
+  assert_eq(@diceexpr.roll_ndm("1d1"), Some(1))
+}
+
+///|
+/// 保留的个数等于骰子个数时，全部留下，这是允许的。
+test "保留个数等于骰子个数时可以读懂" {
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kh4"), Some((4, 6, 4, true)))
+  assert_eq(@diceexpr.parse_ndm_keep("4d6kl4"), Some((4, 6, 4, false)))
+}
+
+///|
+/// 骰子个数超过 100、面数超过 1000、或者数字大到会出问题，都应该读不懂。
+test "数字太大时读不懂" {
+  assert_eq(@diceexpr.parse_ndm("100d6"), Some((100, 6)))
+  assert_eq(@diceexpr.parse_ndm("101d6"), None)
+  assert_eq(@diceexpr.parse_ndm("2d1000"), Some((2, 1000)))
+  assert_eq(@diceexpr.parse_ndm("2d1001"), None)
+  assert_eq(@diceexpr.parse_ndm("100000d6"), None)
+  assert_eq(@diceexpr.parse_ndm("9999999999d6"), None)
+  assert_eq(@diceexpr.explain("9999999999d6"), None)
+  assert_eq(@diceexpr.distribution("100000d6"), None)
+  assert_eq(@diceexpr.parse_ndm_mod("2d6+100001"), None)
+}

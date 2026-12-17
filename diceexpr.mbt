@@ -16,6 +16,10 @@ fn parse_positive(text : StringView) -> Int32? {
       return None
     }
     value = value * 10 + (code - 48)
+    // 数字太大时直接失败，避免后面掷太多骰子或把内存用光
+    if value > 100000 {
+      return None
+    }
   }
   if value <= 0 {
     None
@@ -33,7 +37,13 @@ pub fn parse_ndm(expr : String) -> (Int32, Int32)? {
     None => None
     Some((left, right)) =>
       match (parse_positive(left), parse_positive(right)) {
-        (Some(count), Some(sides)) => Some((count, sides))
+        (Some(count), Some(sides)) =>
+          // 骰子个数最多 100，每个骰子最多 1000 面
+          if count > 100 || sides > 1000 {
+            None
+          } else {
+            Some((count, sides))
+          }
         _ => None
       }
   }
