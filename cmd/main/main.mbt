@@ -19,12 +19,12 @@ fn main {
       return
     }
     for i in 2..<args.length() {
-      print_distribution(args[i])
+      print_distribution(normalize(args[i]))
     }
     return
   }
   for i in 1..<args.length() {
-    print_roll(args[i])
+    print_roll(normalize(args[i]))
   }
 }
 
@@ -51,4 +51,11 @@ fn print_distribution(expr : String) -> Unit {
     Some(text) => println(text)
     None => println("看不懂这个表达式：" + expr)
   }
+}
+
+///|
+/// 去掉表达式前后的空格，并把大写的 D 换成小写的 d。
+/// 这样 " 2D6 " 也能按 "2d6" 来处理。
+fn normalize(expr : String) -> String {
+  expr.trim().to_owned().replace_all(old="D", new="d")
 }
