@@ -1,0 +1,282 @@
+///|
+/// 混合运算表达式里的一个记号。
+priv enum ExprToken {
+  ExNum(Int32)
+  ExDice(String)
+  ExPlus
+  ExMinus
+  ExStar
+  ExSlash
+  ExLParen
+  ExRParen
+}
+
+///|
+/// 取出字符串第 i 个字符的编号。
+fn expr_code(text : String, i : Int32) -> Int32 {
+  text[i].to_int()
+}
+
+///|
+/// 判断编号是不是数字 0 到 9。
+fn expr_is_digit(code : Int32) -> Bool {
+  code >= 48 && code <= 57
+}
+
+///|
+/// 从 start 开始读一串数字，返回 (数值, 读完后的位置)。
+/// 没有数字、或者数字超过 100000 时返回 None。
+fn expr_read_number(text : String, start : Int32) -> (Int32, Int32)? {
+  let len = text.length()
+  let mut i = start
+  let mut value = 0
+  while i < len && expr_is_digit(expr_code(text, i)) {
+    value = value * 10 + (expr_code(text, i) - 48)
+    if value > 100000 {
+      return None
+    }
+    i = i + 1
+  }
+  if i == start {
+    None
+  } else {
+    Some((value, i))
+  }
+}
+
+///|
+/// 把混合运算表达式拆成记号。
+/// 支持空格、大写 D、整数、骰子、加、减、乘、除和括号。
+/// 遇到不认识的字符时返回 None。
+fn expr_tokenize(expr : String) -> Array[ExprToken]? {
+  let tokens : Array[ExprToken] = []
+  let len = expr.length()
+  let mut i = 0
+  while i < len {
+    let code = expr_code(expr, i)
+    if code == 32 || code == 9 {
+      // 空格和 Tab 直接跳过
+      i = i + 1
+    } else if expr_is_digit(code) {
+      match expr_read_number(expr, i) {
+        None => return None
+        Some((_, after_count)) => {
+          let mut j = after_count
+          if j < len && (expr_code(expr, j) == 100 || expr_code(expr, j) == 68) {
+            // 后面跟着 d 或 D，说明这是骰子
+            j = j + 1
+            match expr_read_number(expr, j) {
+              None => return None
+              Some((_, after_sides)) => {
+                j = after_sides
+                // 可选的 kh 或 kl，后面再跟保留个数
+                let keep_mark = if j < len { expr_code(expr, j) } else { 0 }
+                let keep_side = if j + 1 < len {
+                  expr_code(expr, j + 1)
+                } else {
+                  0
+                }
+                if j + 1 < len &&
+                  (keep_mark == 107 || keep_mark == 75) &&
+                  (
+                    keep_side == 104 ||
+                    keep_side == 72 ||
+                    keep_side == 108 ||
+                    keep_side == 76
+                  ) {
+                  match expr_read_number(expr, j + 2) {
+                    None => return None
+                    Some((_, after_keep)) => j = after_keep
+                  }
+                }
+                let dice = expr[i:j]
+                  .to_owned()
+                  .replace_all(old="D", new="d")
+                  .replace_all(old="K", new="k")
+                  .replace_all(old="H", new="h")
+                  .replace_all(old="L", new="l")
+                tokens.push(ExDice(dice))
+                i = j
+              }
+            }
+          } else {
+            match expr_read_number(expr, i) {
+              None => return None
+              Some((value, _)) => tokens.push(ExNum(value))
+            }
+            i = j
+          }
+        }
+      }
+    } else if code == 43 {
+      tokens.push(ExPlus)
+      i = i + 1
+    } else if code == 45 {
+      tokens.push(ExMinus)
+      i = i + 1
+    } else if code == 42 {
+      tokens.push(ExStar)
+      i = i + 1
+    } else if code == 47 {
+      tokens.push(ExSlash)
+      i = i + 1
+    } else if code == 40 {
+      tokens.push(ExLParen)
+      i = i + 1
+    } else if code == 41 {
+      tokens.push(ExRParen)
+      i = i + 1
+    } else {
+      return None
+    }
+  }
+  Some(tokens)
+}
+
+///|
+/// 掷一个骰子记号，比如 2d6 或 4d6kh3。
+fn expr_roll_dice(dice : String) -> Int32? {
+  match parse_ndm_keep(dice) {
+    Some(_) => roll_ndm_keep(dice)
+    None => roll_ndm(dice)
+  }
+}
+
+///|
+/// 读一个基本部分：整数、骰子、括号里的表达式，或者前面带正负号的部分。
+fn expr_primary(
+  tokens : Array[ExprToken],
+  pos : Int32,
+  depth : Int32,
+) -> (Int32, Int32)? {
+  if depth > 32 || pos >= tokens.length() {
+    return None
+  }
+  match tokens[pos] {
+    ExNum(value) => Some((value, pos + 1))
+    ExDice(dice) =>
+      match expr_roll_dice(dice) {
+        Some(value) => Some((value, pos + 1))
+        None => None
+      }
+    ExPlus => expr_primary(tokens, pos + 1, depth + 1)
+    ExMinus =>
+      match expr_primary(tokens, pos + 1, depth + 1) {
+        Some((value, next)) => Some((-value, next))
+        None => None
+      }
+    ExLParen =>
+      match expr_sum(tokens, pos + 1, depth + 1) {
+        Some((value, next)) =>
+          if next < tokens.length() && tokens[next] is ExRParen {
+            Some((value, next + 1))
+          } else {
+            None
+          }
+        None => None
+      }
+    _ => None
+  }
+}
+
+///|
+/// 读乘法和除法。除法是整数除法，除以 0 时失败。
+fn expr_product(
+  tokens : Array[ExprToken],
+  pos : Int32,
+  depth : Int32,
+) -> (Int32, Int32)? {
+  match expr_primary(tokens, pos, depth) {
+    None => None
+    Some((first, next)) => {
+      let mut value = first
+      let mut i = next
+      let mut failed = false
+      while !failed &&
+            i < tokens.length() &&
+            (tokens[i] is ExStar || tokens[i] is ExSlash) {
+        let is_mul = tokens[i] is ExStar
+        match expr_primary(tokens, i + 1, depth) {
+          None => failed = true
+          Some((rhs, after)) =>
+            if is_mul {
+              value = value * rhs
+              i = after
+            } else if rhs == 0 {
+              failed = true
+            } else {
+              value = value / rhs
+              i = after
+            }
+        }
+      }
+      if failed {
+        None
+      } else {
+        Some((value, i))
+      }
+    }
+  }
+}
+
+///|
+/// 读加法和减法。
+fn expr_sum(
+  tokens : Array[ExprToken],
+  pos : Int32,
+  depth : Int32,
+) -> (Int32, Int32)? {
+  match expr_product(tokens, pos, depth) {
+    None => None
+    Some((first, next)) => {
+      let mut value = first
+      let mut i = next
+      let mut failed = false
+      while !failed &&
+            i < tokens.length() &&
+            (tokens[i] is ExPlus || tokens[i] is ExMinus) {
+        let is_add = tokens[i] is ExPlus
+        match expr_product(tokens, i + 1, depth) {
+          None => failed = true
+          Some((rhs, after)) => {
+            if is_add {
+              value = value + rhs
+            } else {
+              value = value - rhs
+            }
+            i = after
+          }
+        }
+      }
+      if failed {
+        None
+      } else {
+        Some((value, i))
+      }
+    }
+  }
+}
+
+///|
+/// 计算混合运算表达式，比如 "(4d6kh3 + 2) * 2 - 1d4"。
+/// 支持括号、加、减、乘、除，乘除优先于加减，括号最优先。
+/// 除法只保留整数部分。写法不对、括号不配对或除以 0 时返回 None。
+pub fn eval_expr(expr : String) -> Int32? {
+  match expr_tokenize(expr) {
+    None => None
+    Some(tokens) =>
+      if tokens.length() == 0 {
+        None
+      } else {
+        match expr_sum(tokens, 0, 0) {
+          Some((value, next)) =>
+            if next == tokens.length() {
+              Some(value)
+            } else {
+              None
+            }
+          None => None
+        }
+      }
+  }
+}

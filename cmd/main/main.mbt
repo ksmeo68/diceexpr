@@ -34,14 +34,23 @@ fn print_usage() -> Unit {
   println("  moon run cmd/main -- 2d6+3")
   println("  moon run cmd/main -- 2d6 4d6kh3")
   println("  moon run cmd/main -- dist 2d6")
+  println("  moon run cmd/main -- \"(4d6kh3 + 2) * 2 - 1d4\"")
   println("支持 2d6、2d6+3、2d6-1、4d6kh3、4d6kl1。")
+  println(
+    "也支持括号和加减乘除混合运算，表达式里有空格时请用引号括起来。",
+  )
 }
 
 ///|
 fn print_roll(expr : String) -> Unit {
   match @lib.explain(expr) {
     Some(text) => println(text)
-    None => println("看不懂这个表达式：" + expr)
+    None =>
+      // 旧写法读不懂时，再按括号和加减乘除的混合运算来算
+      match @lib.eval_expr(expr) {
+        Some(value) => println(expr + " = " + value.to_string())
+        None => println("看不懂这个表达式：" + expr)
+      }
   }
 }
 

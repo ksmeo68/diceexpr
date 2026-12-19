@@ -6,6 +6,8 @@ pub fn distribution(String) -> Array[(Int32, Int32)]?
 
 pub fn distribution_ndm(String) -> Array[Int32]?
 
+pub fn eval_expr(String) -> Int32?
+
 pub fn explain(String) -> String?
 
 pub fn format_distribution(String) -> String?
