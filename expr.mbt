@@ -46,7 +46,7 @@ fn expr_read_number(text : String, start : Int32) -> (Int32, Int32)? {
 
 ///|
 /// 把混合运算表达式拆成记号。
-/// 支持空格、大写 D、整数、骰子、加、减、乘、除和括号。
+/// 支持空格、大写 D、整数、骰子、成功计数、加、减、乘、除和括号。
 /// 遇到不认识的字符时返回 None。
 fn expr_tokenize(expr : String) -> Array[ExprToken]? {
   let tokens : Array[ExprToken] = []
@@ -87,6 +87,34 @@ fn expr_tokenize(expr : String) -> Array[ExprToken]? {
                   match expr_read_number(expr, j + 2) {
                     None => return None
                     Some((_, after_keep)) => j = after_keep
+                  }
+                }
+                // 可选的成功计数：比较符号 >=、>、<=、<、= 或 ==，后面跟目标点数
+                // 比较符号前面可以有空格。先往后看，不急着跳过空格，
+                // 这样没有成功计数时，骰子记号后面的空格不会被算进骰子里
+                let mut k = j
+                while k < len &&
+                      (expr_code(expr, k) == 32 || expr_code(expr, k) == 9) {
+                  k = k + 1
+                }
+                let cmp = if k < len { expr_code(expr, k) } else { 0 }
+                if cmp == 60 || cmp == 62 || cmp == 61 {
+                  j = k
+                }
+                if cmp == 60 || cmp == 62 || cmp == 61 {
+                  j = j + 1
+                  if j < len && expr_code(expr, j) == 61 {
+                    // >=、<= 或 == 的第二个符号
+                    j = j + 1
+                  }
+                  // 目标点数前面也可以有空格
+                  while j < len &&
+                        (expr_code(expr, j) == 32 || expr_code(expr, j) == 9) {
+                    j = j + 1
+                  }
+                  match expr_read_target(expr, j) {
+                    None => return None
+                    Some((_, after_target)) => j = after_target
                   }
                 }
                 let dice = expr[i:j]
@@ -134,8 +162,34 @@ fn expr_tokenize(expr : String) -> Array[ExprToken]? {
 }
 
 ///|
-/// 掷一个骰子记号，比如 2d6 或 4d6kh3。
+/// 从 start 开始读成功计数的目标点数，返回 (数值, 读完后的位置)。
+/// 和普通数字不同，目标点数可以是 0。没有数字或超过 100000 时返回 None。
+fn expr_read_target(text : String, start : Int32) -> (Int32, Int32)? {
+  let len = text.length()
+  let mut i = start
+  let mut value = 0
+  while i < len && expr_is_digit(expr_code(text, i)) {
+    value = value * 10 + (expr_code(text, i) - 48)
+    if value > 100000 {
+      return None
+    }
+    i = i + 1
+  }
+  if i == start {
+    None
+  } else {
+    Some((value, i))
+  }
+}
+
+///|
+/// 掷一个骰子记号，比如 2d6、4d6kh3 或 6d6>=4。
+/// 带成功计数时，结果是成功的骰子个数。
 fn expr_roll_dice(dice : String) -> Int32? {
+  match roll_success(dice) {
+    Some(successes) => return Some(successes)
+    None => ()
+  }
   match parse_ndm_keep(dice) {
     Some(_) => roll_ndm_keep(dice)
     None => roll_ndm(dice)
@@ -259,6 +313,7 @@ fn expr_sum(
 
 ///|
 /// 计算混合运算表达式，比如 "(4d6kh3 + 2) * 2 - 1d4"。
+/// 也支持成功计数，比如 "6d6>=4 + 1" 或 "(6d6>=4) * 2"。
 /// 支持括号、加、减、乘、除，乘除优先于加减，括号最优先。
 /// 除法只保留整数部分。写法不对、括号不配对或除以 0 时返回 None。
 pub fn eval_expr(expr : String) -> Int32? {

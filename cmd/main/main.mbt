@@ -37,12 +37,26 @@ fn print_usage() -> Unit {
   println("  moon run cmd/main -- \"(4d6kh3 + 2) * 2 - 1d4\"")
   println("支持 2d6、2d6+3、2d6-1、4d6kh3、4d6kl1。")
   println(
+    "成功计数：6d6>=4 数出点数大于等于 4 的骰子有几个，也支持 >、<、<=、= 和 ==。",
+  )
+  println(
+    "成功计数可以和 kh、kl 一起用（只数留下的骰子），也可以放进混合运算，例如 \"(6d6>=4) * 2\"，或者用 dist 6d6>=4 看分布。",
+  )
+  println(
     "也支持括号和加减乘除混合运算，表达式里有空格时请用引号括起来。",
   )
 }
 
 ///|
 fn print_roll(expr : String) -> Unit {
+  match @lib.explain_success(expr) {
+    Some(text) => println(text)
+    None => print_roll_plain(expr)
+  }
+}
+
+///|
+fn print_roll_plain(expr : String) -> Unit {
   match @lib.explain(expr) {
     Some(text) => println(text)
     None =>
@@ -56,9 +70,20 @@ fn print_roll(expr : String) -> Unit {
 
 ///|
 fn print_distribution(expr : String) -> Unit {
-  match @lib.format_distribution(expr) {
+  match @lib.format_success_distribution(expr) {
     Some(text) => println(text)
-    None => println("看不懂这个表达式：" + expr)
+    None =>
+      match @lib.format_distribution(expr) {
+        Some(text) => println(text)
+        None =>
+          if @lib.parse_success(expr) is Some(_) {
+            println(
+              "这个表达式的掷法太多，算不出概率分布：" + expr,
+            )
+          } else {
+            println("看不懂这个表达式：" + expr)
+          }
+      }
   }
 }
 

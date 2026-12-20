@@ -6,11 +6,17 @@ pub fn distribution(String) -> Array[(Int32, Int32)]?
 
 pub fn distribution_ndm(String) -> Array[Int32]?
 
+pub fn distribution_success(String) -> Array[(Int32, Int32)]?
+
 pub fn eval_expr(String) -> Int32?
 
 pub fn explain(String) -> String?
 
+pub fn explain_success(String) -> String?
+
 pub fn format_distribution(String) -> String?
+
+pub fn format_success_distribution(String) -> String?
 
 pub fn parse_ndm(String) -> (Int32, Int32)?
 
@@ -18,11 +24,15 @@ pub fn parse_ndm_keep(String) -> (Int32, Int32, Int32, Bool)?
 
 pub fn parse_ndm_mod(String) -> (Int32, Int32, Int32)?
 
+pub fn parse_success(String) -> (String, String, Int32)?
+
 pub fn roll_ndm(String) -> Int32?
 
 pub fn roll_ndm_keep(String) -> Int32?
 
 pub fn roll_ndm_mod(String) -> Int32?
+
+pub fn roll_success(String) -> Int32?
 
 // Errors
 
