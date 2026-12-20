@@ -117,12 +117,63 @@ fn expr_tokenize(expr : String) -> Array[ExprToken]? {
                     Some((_, after_target)) => j = after_target
                   }
                 }
+                // 可选的重掷 r、ro、rr 和爆骰 !，它们和 kh、kl、成功计数可以按任意顺序出现。
+                // 这里只负责把这些后缀算进骰子记号，写得对不对交给后面的解析。
+                // 后缀前面可以有空格，先往后看，不急着跳过空格
+                let mut scanning = true
+                while scanning {
+                  let mut k = j
+                  while k < len &&
+                        (expr_code(expr, k) == 32 || expr_code(expr, k) == 9) {
+                    k = k + 1
+                  }
+                  let c = if k < len { expr_code(expr, k) } else { 0 }
+                  let c1 = if k + 1 < len { expr_code(expr, k + 1) } else { 0 }
+                  if c == 114 || c == 82 {
+                    // r、ro 或 rr，后面是条件
+                    j = k + 1
+                    if c1 == 114 || c1 == 82 || c1 == 111 || c1 == 79 {
+                      j = j + 1
+                    }
+                    match expr_scan_condition(expr, j) {
+                      None => return None
+                      Some(after) => j = after
+                    }
+                  } else if c == 33 {
+                    // !，后面可以跟条件
+                    j = k + 1
+                    let n = if j < len { expr_code(expr, j) } else { 0 }
+                    if expr_is_digit(n) || n == 60 || n == 62 || n == 61 {
+                      match expr_scan_condition(expr, j) {
+                        None => return None
+                        Some(after) => j = after
+                      }
+                    }
+                  } else if (c == 107 || c == 75) &&
+                    (c1 == 104 || c1 == 72 || c1 == 108 || c1 == 76) {
+                    // 写在后面的 kh 或 kl
+                    match expr_read_number(expr, k + 2) {
+                      None => return None
+                      Some((_, after_keep)) => j = after_keep
+                    }
+                  } else if c == 60 || c == 62 || c == 61 {
+                    // 写在后面的成功计数
+                    match expr_scan_condition(expr, k) {
+                      None => return None
+                      Some(after) => j = after
+                    }
+                  } else {
+                    scanning = false
+                  }
+                }
                 let dice = expr[i:j]
                   .to_owned()
                   .replace_all(old="D", new="d")
                   .replace_all(old="K", new="k")
                   .replace_all(old="H", new="h")
                   .replace_all(old="L", new="l")
+                  .replace_all(old="R", new="r")
+                  .replace_all(old="O", new="o")
                 tokens.push(ExDice(dice))
                 i = j
               }
@@ -183,11 +234,41 @@ fn expr_read_target(text : String, start : Int32) -> (Int32, Int32)? {
 }
 
 ///|
+/// 从 start 开始扫过一个条件：可选的比较符号，后面跟数字，中间可以有空格。
+/// 返回读完后的位置。没有数字时返回 None。
+fn expr_scan_condition(text : String, start : Int32) -> Int32? {
+  let len = text.length()
+  let mut j = start
+  if j < len &&
+    (
+      expr_code(text, j) == 60 ||
+      expr_code(text, j) == 62 ||
+      expr_code(text, j) == 61
+    ) {
+    j = j + 1
+    if j < len && expr_code(text, j) == 61 {
+      j = j + 1
+    }
+  }
+  while j < len && (expr_code(text, j) == 32 || expr_code(text, j) == 9) {
+    j = j + 1
+  }
+  match expr_read_target(text, j) {
+    None => None
+    Some((_, after)) => Some(after)
+  }
+}
+
+///|
 /// 掷一个骰子记号，比如 2d6、4d6kh3 或 6d6>=4。
 /// 带成功计数时，结果是成功的骰子个数。
 fn expr_roll_dice(dice : String) -> Int32? {
   match roll_success(dice) {
     Some(successes) => return Some(successes)
+    None => ()
+  }
+  match roll_reroll_explode(dice) {
+    Some(value) => return Some(value)
     None => ()
   }
   match parse_ndm_keep(dice) {

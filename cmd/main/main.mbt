@@ -43,12 +43,38 @@ fn print_usage() -> Unit {
     "成功计数可以和 kh、kl 一起用（只数留下的骰子），也可以放进混合运算，例如 \"(6d6>=4) * 2\"，或者用 dist 6d6>=4 看分布。",
   )
   println(
+    "重掷：4d6r1 把掷出 1 的骰子重新掷一次，新点数就算还是 1 也照用。ro 和 r 一样，例如 4d6ro1。",
+  )
+  println(
+    "rr 表示一直重掷，直到不再满足条件，例如 4d6rr1。重掷条件也可以写比较符号，例如 4d6r<3、4d6rr<=2、4d6r>5。",
+  )
+  println(
+    "爆骰：3d6! 掷出最大点数时再掷一次，把新点数加上去，新点数又是最大点数时继续爆。",
+  )
+  println(
+    "爆骰也可以写条件，例如 3d6!>=5、3d6!1（掷出 1 时爆骰）。每个骰子最多重掷 100 次、最多爆骰 100 次。",
+  )
+  println(
+    "重掷和爆骰可以和 kh、kl、成功计数一起用，顺序是先重掷，再爆骰，再保留，最后数成功，例如 4d6r1kh3、3d6!kh2、4d6r1>=4。",
+  )
+  println(
+    "重掷和爆骰也可以放进混合运算，例如 \"(4d6r1 + 2) * 2\"，但暂时不能用 dist 看它们的概率分布。带 ! 的表达式请用引号括起来。",
+  )
+  println(
     "也支持括号和加减乘除混合运算，表达式里有空格时请用引号括起来。",
   )
 }
 
 ///|
 fn print_roll(expr : String) -> Unit {
+  match @lib.explain_reroll_explode(expr) {
+    Some(text) => println(text)
+    None => print_roll_success(expr)
+  }
+}
+
+///|
+fn print_roll_success(expr : String) -> Unit {
   match @lib.explain_success(expr) {
     Some(text) => println(text)
     None => print_roll_plain(expr)
@@ -76,7 +102,9 @@ fn print_distribution(expr : String) -> Unit {
       match @lib.format_distribution(expr) {
         Some(text) => println(text)
         None =>
-          if @lib.parse_success(expr) is Some(_) {
+          if @lib.is_reroll_explode(expr) {
+            println("重掷和爆骰暂时不支持概率分布：" + expr)
+          } else if @lib.parse_success(expr) is Some(_) {
             println(
               "这个表达式的掷法太多，算不出概率分布：" + expr,
             )
@@ -91,5 +119,10 @@ fn print_distribution(expr : String) -> Unit {
 /// 去掉表达式前后的空格，并把大写的 D 换成小写的 d。
 /// 这样 " 2D6 " 也能按 "2d6" 来处理。
 fn normalize(expr : String) -> String {
-  expr.trim().to_owned().replace_all(old="D", new="d")
+  expr
+  .trim()
+  .to_owned()
+  .replace_all(old="D", new="d")
+  .replace_all(old="R", new="r")
+  .replace_all(old="O", new="o")
 }
