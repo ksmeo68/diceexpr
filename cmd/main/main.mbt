@@ -61,12 +61,26 @@ fn print_usage() -> Unit {
     "重掷和爆骰也可以放进混合运算，例如 \"(4d6r1 + 2) * 2\"，但暂时不能用 dist 看它们的概率分布。带 ! 的表达式请用引号括起来。",
   )
   println(
+    "优势和劣势：d20adv 掷两次 d20 取较高的一次，d20dis 掷两次 d20 取较低的一次。骰子个数可以不写，也可以带修正值，例如 1d20adv、2d6dis、d20adv+5。",
+  )
+  println(
+    "优势和劣势也可以放进混合运算，例如 \"(d20adv + 2) * 2\"，还可以用 dist d20adv 看概率分布。",
+  )
+  println(
     "也支持括号和加减乘除混合运算，表达式里有空格时请用引号括起来。",
   )
 }
 
 ///|
 fn print_roll(expr : String) -> Unit {
+  match @lib.explain_advantage(expr) {
+    Some(text) => println(text)
+    None => print_roll_reroll(expr)
+  }
+}
+
+///|
+fn print_roll_reroll(expr : String) -> Unit {
   match @lib.explain_reroll_explode(expr) {
     Some(text) => println(text)
     None => print_roll_success(expr)
@@ -102,22 +116,31 @@ fn print_distribution(expr : String) -> Unit {
       match @lib.format_distribution(expr) {
         Some(text) => println(text)
         None =>
-          if @lib.is_reroll_explode(expr) {
-            println("重掷和爆骰暂时不支持概率分布：" + expr)
-          } else if @lib.parse_success(expr) is Some(_) {
-            println(
-              "这个表达式的掷法太多，算不出概率分布：" + expr,
-            )
-          } else {
-            println("看不懂这个表达式：" + expr)
+          match @lib.format_advantage_distribution(expr) {
+            Some(text) => println(text)
+            None => print_distribution_rest(expr)
           }
       }
   }
 }
 
 ///|
+fn print_distribution_rest(expr : String) -> Unit {
+  if @lib.is_advantage(expr) {
+    println("骰子太多，算不出优势或劣势的概率分布：" + expr)
+  } else if @lib.is_reroll_explode(expr) {
+    println("重掷和爆骰暂时不支持概率分布：" + expr)
+  } else if @lib.parse_success(expr) is Some(_) {
+    println("这个表达式的掷法太多，算不出概率分布：" + expr)
+  } else {
+    println("看不懂这个表达式：" + expr)
+  }
+}
+
+///|
 /// 去掉表达式前后的空格，并把大写的 D 换成小写的 d。
 /// 这样 " 2D6 " 也能按 "2d6" 来处理。
+/// 大写的 ADV 和 DIS 也会换成小写，比如 "D20 ADV" 会变成 "d20 adv"。
 fn normalize(expr : String) -> String {
   expr
   .trim()
@@ -125,4 +148,8 @@ fn normalize(expr : String) -> String {
   .replace_all(old="D", new="d")
   .replace_all(old="R", new="r")
   .replace_all(old="O", new="o")
+  .replace_all(old="A", new="a")
+  .replace_all(old="V", new="v")
+  .replace_all(old="I", new="i")
+  .replace_all(old="S", new="s")
 }

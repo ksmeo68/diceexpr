@@ -156,6 +156,28 @@ fn expr_tokenize(expr : String) -> Array[ExprToken]? {
                       None => return None
                       Some((_, after_keep)) => j = after_keep
                     }
+                  } else if (c == 97 || c == 65 || c == 100 || c == 68) &&
+                    k + 2 < len &&
+                    (
+                      (
+                        (c == 97 || c == 65) &&
+                        (c1 == 100 || c1 == 68) &&
+                        (
+                          expr_code(expr, k + 2) == 118 ||
+                          expr_code(expr, k + 2) == 86
+                        )
+                      ) ||
+                      (
+                        (c == 100 || c == 68) &&
+                        (c1 == 105 || c1 == 73) &&
+                        (
+                          expr_code(expr, k + 2) == 115 ||
+                          expr_code(expr, k + 2) == 83
+                        )
+                      )
+                    ) {
+                    // 优势 adv 或劣势 dis
+                    j = k + 3
                   } else if c == 60 || c == 62 || c == 61 {
                     // 写在后面的成功计数
                     match expr_scan_condition(expr, k) {
@@ -186,6 +208,36 @@ fn expr_tokenize(expr : String) -> Array[ExprToken]? {
             i = j
           }
         }
+      }
+    } else if (code == 100 || code == 68) &&
+      i + 1 < len &&
+      expr_is_digit(expr_code(expr, i + 1)) {
+      // 省略骰子个数的写法，比如 d20adv，当作 1 个骰子
+      let mut j = i + 1
+      match expr_read_number(expr, j) {
+        None => return None
+        Some((_, after_sides)) => j = after_sides
+      }
+      let mut k = j
+      while k < len && (expr_code(expr, k) == 32 || expr_code(expr, k) == 9) {
+        k = k + 1
+      }
+      let c = if k < len { expr_code(expr, k) } else { 0 }
+      let c1 = if k + 1 < len { expr_code(expr, k + 1) } else { 0 }
+      let c2 = if k + 2 < len { expr_code(expr, k + 2) } else { 0 }
+      let is_adv = (c == 97 || c == 65) &&
+        (c1 == 100 || c1 == 68) &&
+        (c2 == 118 || c2 == 86)
+      let is_dis = (c == 100 || c == 68) &&
+        (c1 == 105 || c1 == 73) &&
+        (c2 == 115 || c2 == 83)
+      if is_adv || is_dis {
+        j = k + 3
+        let dice = "1" + expr[i:j].to_owned().replace_all(old="D", new="d")
+        tokens.push(ExDice(dice))
+        i = j
+      } else {
+        return None
       }
     } else if code == 43 {
       tokens.push(ExPlus)
@@ -263,6 +315,10 @@ fn expr_scan_condition(text : String, start : Int32) -> Int32? {
 /// 掷一个骰子记号，比如 2d6、4d6kh3 或 6d6>=4。
 /// 带成功计数时，结果是成功的骰子个数。
 fn expr_roll_dice(dice : String) -> Int32? {
+  match roll_advantage(dice) {
+    Some(value) => return Some(value)
+    None => ()
+  }
   match roll_success(dice) {
     Some(successes) => return Some(successes)
     None => ()
