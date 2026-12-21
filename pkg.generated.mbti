@@ -24,6 +24,8 @@ pub fn format_advantage_distribution(String) -> String?
 
 pub fn format_distribution(String) -> String?
 
+pub fn format_stats(String) -> String?
+
 pub fn format_success_distribution(String) -> String?
 
 pub fn is_advantage(String) -> Bool

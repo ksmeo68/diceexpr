@@ -23,8 +23,43 @@ fn main {
     }
     return
   }
+  if args[1] == "stats" {
+    if args.length() < 3 {
+      println(
+        "用法：stats 后面要写骰子表达式，例如 stats 2d6，或者 stats 2d6:>=7",
+      )
+      return
+    }
+    for i in 2..<args.length() {
+      print_stats(normalize(args[i]))
+    }
+    return
+  }
   for i in 1..<args.length() {
     print_roll(normalize(args[i]))
+  }
+}
+
+///|
+/// 打印一个表达式的统计。带冒号时，还打印结果满足冒号后面条件的概率。
+fn print_stats(input : String) -> Unit {
+  match @lib.format_stats(input) {
+    Some(text) => println(text)
+    None => {
+      // 看不懂时，按冒号前面的表达式判断原因
+      let expr = match input.split_once(":") {
+        Some((left, _)) => left.to_owned()
+        None => input
+      }
+      if @lib.is_reroll_explode(expr) {
+        println("重掷和爆骰暂时不支持统计：" + input)
+      } else {
+        println(
+          "看不懂这个统计表达式，或者算不出它的概率分布：" +
+          input,
+        )
+      }
+    }
   }
 }
 
@@ -34,6 +69,8 @@ fn print_usage() -> Unit {
   println("  moon run cmd/main -- 2d6+3")
   println("  moon run cmd/main -- 2d6 4d6kh3")
   println("  moon run cmd/main -- dist 2d6")
+  println("  moon run cmd/main -- stats 2d6")
+  println("  moon run cmd/main -- \"stats 2d6:>=7\"")
   println("  moon run cmd/main -- \"(4d6kh3 + 2) * 2 - 1d4\"")
   println("支持 2d6、2d6+3、2d6-1、4d6kh3、4d6kl1。")
   println(
@@ -65,6 +102,9 @@ fn print_usage() -> Unit {
   )
   println(
     "优势和劣势也可以放进混合运算，例如 \"(d20adv + 2) * 2\"，还可以用 dist d20adv 看概率分布。",
+  )
+  println(
+    "统计：stats 2d6 显示平均值、最小值、最大值和最常见的结果。在表达式后面用冒号写条件，可以看胜率，例如 \"stats 2d6:>=7\"、\"stats d20adv:>=15\"。",
   )
   println(
     "也支持括号和加减乘除混合运算，表达式里有空格时请用引号括起来。",
