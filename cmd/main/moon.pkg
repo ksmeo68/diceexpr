@@ -1,6 +1,9 @@
 import {
   "ksmeo68/diceexpr" @lib,
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
 }
+
+supported_targets = "+wasm+native"
 
 pkgtype(kind: "executable")

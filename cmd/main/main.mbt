@@ -3,7 +3,7 @@
 /// 例如：moon run cmd/main -- 2d6+3
 /// 一次可以写多个表达式。
 /// 在最前面写 dist，就改为打印概率分布，例如：moon run cmd/main -- dist 2d6
-fn main {
+async fn main {
   let args = @env.args()
   // args[0] 是程序自己的名字，真正输入的内容从第 2 个开始
   if args.length() < 2 ||
@@ -35,9 +35,179 @@ fn main {
     }
     return
   }
+  let first = args[1].trim().to_owned().to_lower()
+  if first == "interactive" || first == "i" {
+    run_interactive()
+    return
+  }
+  if first == "sim" {
+    run_sim(args[2:].to_owned())
+    return
+  }
   for i in 1..<args.length() {
     print_roll(normalize(args[i]))
   }
+}
+
+///|
+/// 批量模拟。parts 是 sim 后面的内容，第一个是模拟次数，后面是表达式。
+/// 表达式被空格拆开时，再拼回一个表达式，例如 sim 1000 (4d6kh3 + 2) * 2。
+fn run_sim(parts : Array[String]) -> Unit {
+  if parts.length() < 2 {
+    println(
+      "用法：sim 后面要写模拟次数和骰子表达式，例如 sim 1000 2d6，或者 sim 1000 2d6:>=7",
+    )
+    return
+  }
+  let times = match @lib.parse_sim_times(parts[0]) {
+    Some(n) => n
+    None => {
+      println("模拟次数要写成数字，例如 sim 1000 2d6：" + parts[0])
+      return
+    }
+  }
+  let expr = parts[1:].join(" ")
+  match @lib.simulate(times, expr) {
+    Ok(text) => println(text)
+    Err(BadTimes) =>
+      println("模拟次数至少是 1，例如 sim 1000 2d6：" + parts[0])
+    Err(TooManyTimes) =>
+      println(
+        "模拟次数最多是 " +
+        @lib.sim_max_times.to_string() +
+        "，例如 sim 1000 2d6：" +
+        parts[0],
+      )
+    Err(BadExpr) => println("看不懂这个表达式：" + expr)
+    Err(BadCondition) =>
+      println(
+        "看不懂冒号后面的条件，条件要写成 >=、>、<=、<、= 或 == 加一个数字，例如 sim 1000 2d6:>=7：" +
+        expr,
+      )
+  }
+}
+
+///|
+/// 处理交互模式里的一行。返回 false 表示要退出。
+fn handle_interactive_line(line : String) -> Bool {
+  if @lib.is_quit_command(line) {
+    return false
+  }
+  let parts = @lib.split_interactive_line(line)
+  if parts.length() == 0 {
+    return true
+  }
+  let first = parts[0].to_lower()
+  if first == "--help" || first == "-h" || first == "help" {
+    print_usage()
+  } else if first == "dist" {
+    if parts.length() < 2 {
+      println("用法：dist 后面要写骰子表达式，例如 dist 2d6")
+    }
+    for i in 1..<parts.length() {
+      print_distribution(normalize(parts[i]))
+    }
+  } else if first == "stats" {
+    if parts.length() < 2 {
+      println(
+        "用法：stats 后面要写骰子表达式，例如 stats 2d6，或者 stats 2d6:>=7",
+      )
+    }
+    for i in 1..<parts.length() {
+      print_stats(normalize(parts[i]))
+    }
+  } else if first == "sim" {
+    run_sim(parts[1:].to_owned())
+  } else if first == "interactive" || first == "i" {
+    println("已经在交互模式里了")
+  } else {
+    // 其余情况把整行当作一个表达式，这样 (4d6kh3 + 2) * 2 这种带空格的写法也能用
+    print_roll(normalize(line))
+  }
+  true
+}
+
+///|
+/// 把一行的字节转成文字，并去掉 Windows 换行留下的 \r。
+fn decode_line(bytes : Array[Byte]) -> String {
+  let mut end = bytes.length()
+  if end > 0 && bytes[end - 1] == b'\r' {
+    end = end - 1
+  }
+  @utf8.decode_lossy(Bytes::from_array(bytes[:end]))
+}
+
+///|
+/// 交互模式：一行一行读入内容，每行按普通命令行的方式计算。
+/// 输入 quit、exit 或 q 退出，输入结束时也会退出。
+async fn run_interactive() -> Unit {
+  println(
+    "进入交互模式。每行写一个骰子表达式，也可以写 dist、stats 或 sim 开头的命令。输入 quit 退出。",
+  )
+  let mut pending : Array[Byte] = []
+  let mut done = false
+  while !done {
+    stdout.write(b"> ") catch {
+      _ => ()
+    }
+    let mut line : String? = None
+    let mut ended = false
+    // 一直读到换行为止
+    while line is None && !ended {
+      let chunk = stdin.read() catch { _ => None }
+      match chunk {
+        None => {
+          ended = true
+          if pending.length() > 0 {
+            line = Some(decode_line(pending))
+            pending = []
+          }
+        }
+        Some(bytes) =>
+          for b in bytes {
+            if line is None {
+              if b == b'\n' {
+                line = Some(decode_line(pending))
+                pending = []
+              } else {
+                pending.push(b)
+              }
+            } else {
+              // 一次读到多行时，剩下的留给下一次
+              pending.push(b)
+            }
+          }
+      }
+    }
+    match line {
+      None => done = true
+      Some(text) => if !handle_interactive_line(text) { done = true }
+    }
+    // 一次读到的内容里已经有完整的行时，先处理这些行
+    while !done && line_break_index(pending) >= 0 {
+      let at = line_break_index(pending)
+      let text = decode_line(pending[:at].to_owned())
+      pending = pending[at + 1:].to_owned()
+      stdout.write(b"> ") catch {
+        _ => ()
+      }
+      if !handle_interactive_line(text) {
+        done = true
+      }
+    }
+  }
+  println("已退出交互模式")
+}
+
+///|
+/// 找出字节里第一个换行的位置，没有时返回 -1。
+fn line_break_index(bytes : Array[Byte]) -> Int32 {
+  for i in 0..<bytes.length() {
+    if bytes[i] == b'\n' {
+      return i
+    }
+  }
+  -1
 }
 
 ///|
@@ -108,6 +278,15 @@ fn print_usage() -> Unit {
   )
   println(
     "也支持括号和加减乘除混合运算，表达式里有空格时请用引号括起来。",
+  )
+  println(
+    "批量模拟：sim 1000 2d6 把 2d6 掷 1000 次，显示模拟的平均值、最小值、最大值和最常见的结果。次数最多 100000。",
+  )
+  println(
+    "批量模拟也可以在表达式后面用冒号写条件，看模拟结果满足条件的比例，例如 \"sim 1000 4d6r1:>=12\"。重掷和爆骰也能模拟。",
+  )
+  println(
+    "交互模式：moon run cmd/main -- interactive 进入后，每行写一个表达式或 dist、stats、sim 命令，输入 quit 退出。",
   )
 }
 

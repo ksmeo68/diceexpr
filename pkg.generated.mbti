@@ -1,6 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "ksmeo68/diceexpr"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub fn distribution(String) -> Array[(Int32, Int32)]?
 
@@ -30,6 +34,8 @@ pub fn format_success_distribution(String) -> String?
 
 pub fn is_advantage(String) -> Bool
 
+pub fn is_quit_command(String) -> Bool
+
 pub fn is_reroll_explode(String) -> Bool
 
 pub fn parse_ndm(String) -> (Int32, Int32)?
@@ -37,6 +43,8 @@ pub fn parse_ndm(String) -> (Int32, Int32)?
 pub fn parse_ndm_keep(String) -> (Int32, Int32, Int32, Bool)?
 
 pub fn parse_ndm_mod(String) -> (Int32, Int32, Int32)?
+
+pub fn parse_sim_times(String) -> Int32?
 
 pub fn parse_success(String) -> (String, String, Int32)?
 
@@ -48,13 +56,28 @@ pub fn roll_ndm_keep(String) -> Int32?
 
 pub fn roll_ndm_mod(String) -> Int32?
 
+pub fn roll_once(String) -> Int32?
+
 pub fn roll_reroll_explode(String) -> Int32?
 
 pub fn roll_success(String) -> Int32?
 
+pub let sim_max_times : Int32
+
+pub fn simulate(Int32, String) -> Result[String, SimError]
+
+pub fn split_interactive_line(String) -> Array[String]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum SimError {
+  BadTimes
+  TooManyTimes
+  BadExpr
+  BadCondition
+}
 
 // Type aliases
 
