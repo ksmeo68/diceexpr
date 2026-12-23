@@ -5,25 +5,75 @@
 // 例如：stats 2d6:>=7 表示 2d6 的总和大于等于 7 的概率。
 
 ///|
-/// 找出表达式能算出的概率分布，统一写成 (结果, 掷法数量)，数量用 64 位整数。
-/// 依次尝试成功计数、普通写法和保留、优势和劣势。
+/// 找出表达式能算出的概率分布，统一写成 (结果, 掷法数量)，数量用大整数。
+/// 依次尝试成功计数、普通写法和保留、优势和劣势、重掷和爆骰。
 /// 算不出分布时返回 None。
-fn stats_rows(expr : String) -> Array[(Int64, Int64)]? {
+fn stats_rows(expr : String) -> Array[(Int64, BigInt)]? {
   match distribution_success(expr) {
     Some(rows) =>
-      return Some(rows.map(fn(row) { (row.0.to_int64(), row.1.to_int64()) }))
+      return Some(
+        rows.map(fn(row) { (row.0.to_int64(), BigInt::from_int(row.1)) }),
+      )
     None => ()
   }
   match distribution(expr) {
     Some(rows) =>
-      return Some(rows.map(fn(row) { (row.0.to_int64(), row.1.to_int64()) }))
+      return Some(
+        rows.map(fn(row) { (row.0.to_int64(), BigInt::from_int(row.1)) }),
+      )
     None => ()
   }
-  distribution_advantage(expr)
+  match distribution_advantage(expr) {
+    Some(rows) =>
+      return Some(rows.map(fn(row) { (row.0, BigInt::from_int64(row.1)) }))
+    None => ()
+  }
+  match distribution_reroll_explode(expr) {
+    RxRows(rows, _) => Some(rows.map(fn(row) { (row.0.to_int64(), row.1) }))
+    _ => None
+  }
 }
 
 ///|
 /// 把一个比例写成保留两位小数的百分数，比如 58.33%。
+/// 用整数计算，四舍五入到小数点后两位。
+fn stats_percent_big(part : BigInt, total : BigInt) -> String {
+  let hundredths = (
+      part * BigInt::from_int(10000) + total / BigInt::from_int(2)
+    ) /
+    total
+  let whole = hundredths / BigInt::from_int(100)
+  let frac = hundredths % BigInt::from_int(100)
+  let frac_text = if frac < BigInt::from_int(10) {
+    "0" + frac.to_string()
+  } else {
+    frac.to_string()
+  }
+  whole.to_string() + "." + frac_text + "%"
+}
+
+///|
+/// 把平均值写成保留两位小数的数，四舍五入。
+/// weighted 是每个结果乘以掷法数量的总和，total 是掷法总数。
+fn stats_average_text(weighted : BigInt, total : BigInt) -> String {
+  // 平均值为负时，先按正数算，再补上负号
+  let negative = weighted < BigInt::from_int(0)
+  let w = if negative { -weighted } else { weighted }
+  // 先乘 2 再除以 2 倍的总数，这样总数是奇数时，刚好一半也不会被少算
+  let hundredths = (w * BigInt::from_int(200) + total) /
+    (total * BigInt::from_int(2))
+  let whole = hundredths / BigInt::from_int(100)
+  let frac = hundredths % BigInt::from_int(100)
+  let frac_text = if frac < BigInt::from_int(10) {
+    "0" + frac.to_string()
+  } else {
+    frac.to_string()
+  }
+  let sign = if negative && !hundredths.is_zero() { "-" } else { "" }
+  sign + whole.to_string() + "." + frac_text
+}
+
+///|
 /// 用整数计算，四舍五入到小数点后两位。
 fn stats_percent(part : Int64, total : Int64) -> String {
   let hundredths = (part * 10000L + total / 2L) / total
@@ -35,25 +85,6 @@ fn stats_percent(part : Int64, total : Int64) -> String {
     frac.to_string()
   }
   whole.to_string() + "." + frac_text + "%"
-}
-
-///|
-/// 把平均值写成保留两位小数的数，四舍五入。
-/// weighted 是每个结果乘以掷法数量的总和，total 是掷法总数。
-fn stats_average_text(weighted : Int64, total : Int64) -> String {
-  // 平均值为负时，先按正数算，再补上负号
-  let negative = weighted < 0L
-  let w = if negative { -weighted } else { weighted }
-  let hundredths = (w * 100L + total / 2L) / total
-  let whole = hundredths / 100L
-  let frac = hundredths % 100L
-  let frac_text = if frac < 10L {
-    "0" + frac.to_string()
-  } else {
-    frac.to_string()
-  }
-  let sign = if negative && hundredths != 0L { "-" } else { "" }
-  sign + whole.to_string() + "." + frac_text
 }
 
 ///|
@@ -166,13 +197,13 @@ pub fn format_stats(input : String) -> String? {
       if rows.length() == 0 {
         return None
       }
-      let mut total = 0L
-      let mut weighted = 0L
-      let mut best = 0L
+      let mut total = BigInt::from_int(0)
+      let mut weighted = BigInt::from_int(0)
+      let mut best = BigInt::from_int(0)
       for row in rows {
         let (value, ways) = row
         total = total + ways
-        weighted = weighted + value * ways
+        weighted = weighted + BigInt::from_int64(value) * ways
         if ways > best {
           best = ways
         }
@@ -201,11 +232,11 @@ pub fn format_stats(input : String) -> String? {
           first = false
         }
       }
-      text = text + "，约 " + stats_percent(best, total)
+      text = text + "，约 " + stats_percent_big(best, total)
       match condition {
         None => ()
         Some((op, target)) => {
-          let mut hit = 0L
+          let mut hit = BigInt::from_int(0)
           for row in rows {
             let (value, ways) = row
             if stats_meets(value, op, target) {
@@ -219,7 +250,7 @@ pub fn format_stats(input : String) -> String? {
             " 的概率（胜率）：" +
             hit.to_string() +
             " 种，约 " +
-            stats_percent(hit, total)
+            stats_percent_big(hit, total)
         }
       }
       Some(text)

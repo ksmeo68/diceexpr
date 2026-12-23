@@ -105,6 +105,7 @@ test "统计的错误写法" {
   assert_eq(@diceexpr.format_stats("2d6:>=7:>=8"), None)
   assert_eq(@diceexpr.format_stats(":>=7"), None)
   assert_eq(@diceexpr.format_stats("abc"), None)
-  assert_eq(@diceexpr.format_stats("4d6r1"), None)
-  assert_eq(@diceexpr.format_stats("3d6!"), None)
+  // 重掷和爆骰现在可以统计，太大的表达式仍然算不出
+  assert_eq(@diceexpr.format_stats("2d6rr1!"), None)
+  assert_eq(@diceexpr.format_stats("10d6!"), None)
 }

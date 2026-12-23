@@ -221,8 +221,8 @@ fn print_stats(input : String) -> Unit {
         Some((left, _)) => left.to_owned()
         None => input
       }
-      if @lib.is_reroll_explode(expr) {
-        println("重掷和爆骰暂时不支持统计：" + input)
+      if @lib.distribution_reroll_explode(expr) is TooBig {
+        println("这个表达式太大，算不出统计：" + input)
       } else {
         println(
           "看不懂这个统计表达式，或者算不出它的概率分布：" +
@@ -265,7 +265,10 @@ fn print_usage() -> Unit {
     "重掷和爆骰可以和 kh、kl、成功计数一起用，顺序是先重掷，再爆骰，再保留，最后数成功，例如 4d6r1kh3、3d6!kh2、4d6r1>=4。",
   )
   println(
-    "重掷和爆骰也可以放进混合运算，例如 \"(4d6r1 + 2) * 2\"，但暂时不能用 dist 看它们的概率分布。带 ! 的表达式请用引号括起来。",
+    "重掷和爆骰也可以放进混合运算，例如 \"(4d6r1 + 2) * 2\"，带 ! 的表达式请用引号括起来。",
+  )
+  println(
+    "重掷和爆骰可以用 dist 看概率分布，也可以用 stats 看统计，例如 dist 4d6r1、\"dist 3d6!\"、\"stats 4d6r1:>=12\"。放进混合运算的重掷和爆骰不能用 dist 和 stats。",
   )
   println(
     "优势和劣势：d20adv 掷两次 d20 取较高的一次，d20dis 掷两次 d20 取较低的一次。骰子个数可以不写，也可以带修正值，例如 1d20adv、2d6dis、d20adv+5。",
@@ -337,7 +340,11 @@ fn print_distribution(expr : String) -> Unit {
         None =>
           match @lib.format_advantage_distribution(expr) {
             Some(text) => println(text)
-            None => print_distribution_rest(expr)
+            None =>
+              match @lib.format_reroll_explode_distribution(expr) {
+                Some(text) => println(text)
+                None => print_distribution_rest(expr)
+              }
           }
       }
   }
@@ -347,8 +354,8 @@ fn print_distribution(expr : String) -> Unit {
 fn print_distribution_rest(expr : String) -> Unit {
   if @lib.is_advantage(expr) {
     println("骰子太多，算不出优势或劣势的概率分布：" + expr)
-  } else if @lib.is_reroll_explode(expr) {
-    println("重掷和爆骰暂时不支持概率分布：" + expr)
+  } else if @lib.reroll_explode_dist_output_too_big(expr) {
+    println("这个表达式太大，算不出概率分布：" + expr)
   } else if @lib.parse_success(expr) is Some(_) {
     println("这个表达式的掷法太多，算不出概率分布：" + expr)
   } else {

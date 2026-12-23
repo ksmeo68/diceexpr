@@ -139,7 +139,7 @@ pub fn simulate(times : Int32, input : String) -> Result[String, SimError] {
     times.to_string() +
     " 次：" +
     "\n  平均值：" +
-    stats_average_text(sum, total) +
+    stats_average_text(BigInt::from_int64(sum), BigInt::from_int64(total)) +
     "\n  最小值：" +
     low.to_string() +
     "\n  最大值：" +

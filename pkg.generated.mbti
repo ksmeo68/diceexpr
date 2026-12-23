@@ -2,6 +2,7 @@
 package "ksmeo68/diceexpr"
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
 }
 
@@ -11,6 +12,8 @@ pub fn distribution(String) -> Array[(Int32, Int32)]?
 pub fn distribution_advantage(String) -> Array[(Int64, Int64)]?
 
 pub fn distribution_ndm(String) -> Array[Int32]?
+
+pub fn distribution_reroll_explode(String) -> RxDistResult
 
 pub fn distribution_success(String) -> Array[(Int32, Int32)]?
 
@@ -27,6 +30,8 @@ pub fn explain_success(String) -> String?
 pub fn format_advantage_distribution(String) -> String?
 
 pub fn format_distribution(String) -> String?
+
+pub fn format_reroll_explode_distribution(String) -> String?
 
 pub fn format_stats(String) -> String?
 
@@ -47,6 +52,8 @@ pub fn parse_ndm_mod(String) -> (Int32, Int32, Int32)?
 pub fn parse_sim_times(String) -> Int32?
 
 pub fn parse_success(String) -> (String, String, Int32)?
+
+pub fn reroll_explode_dist_output_too_big(String) -> Bool
 
 pub fn roll_advantage(String) -> Int32?
 
@@ -71,6 +78,12 @@ pub fn split_interactive_line(String) -> Array[String]
 // Errors
 
 // Types and methods
+pub(all) enum RxDistResult {
+  NotRx
+  TooBig
+  RxRows(Array[(Int32, @bigint.BigInt)], Bool)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum SimError {
   BadTimes
