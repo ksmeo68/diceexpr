@@ -33,20 +33,53 @@ test "重掷加保留和成功计数的概率分布" {
 }
 
 ///|
+/// 数一数一段文字里最长的一串连续数字有多少位，用来确认输出里没有很长的掷法数量。
+fn longest_digit_run(text : String) -> Int32 {
+  let mut best = 0
+  let mut run = 0
+  for c in text {
+    if c >= '0' && c <= '9' {
+      run = run + 1
+      if run > best {
+        best = run
+      }
+    } else {
+      run = 0
+    }
+  }
+  best
+}
+
+///|
 /// 爆骰的概率分布：结果可以超过骰子面数，3d6! 最大可以到 1818。
+/// 掷法数量太长时，不写掷法数量，只写百分比。
 test "爆骰的概率分布" {
   match @diceexpr.format_reroll_explode_distribution("3d6!") {
     Some(text) => {
-      assert_true(text.contains("3d6! 的概率分布，一共 "))
-      assert_true(text.contains("\n  总和 3："))
-      assert_true(text.contains("\n  总和 1818："))
+      assert_true(
+        text.has_prefix("3d6! 的概率分布：\n  总和 3：约 0.4%\n"),
+      )
+      assert_true(text.contains("\n  总和 3：约 "))
+      assert_true(text.has_suffix("\n  总和 1818：约 0.0%"))
+      assert_true(longest_digit_run(text) <= 15)
     }
     None => fail("3d6! 应该能算出概率分布")
   }
   match @diceexpr.format_reroll_explode_distribution("1d6rr1!") {
-    Some(text) =>
-      assert_true(text.contains("1d6rr1! 的概率分布，一共 "))
+    Some(text) => {
+      assert_true(text.has_prefix("1d6rr1! 的概率分布：\n"))
+      assert_true(text.contains("约 "))
+      assert_true(longest_digit_run(text) <= 15)
+    }
     None => fail("1d6rr1! 应该能算出概率分布")
+  }
+  // 掷法数量不长时，照样写出掷法数量
+  match @diceexpr.format_reroll_explode_distribution("4d6r1") {
+    Some(text) =>
+      assert_true(
+        text.has_prefix("4d6r1 的概率分布，一共 1679616 种掷法：\n"),
+      )
+    None => fail("4d6r1 应该能算出概率分布")
   }
 }
 
@@ -62,7 +95,7 @@ test "重掷和爆骰的统计" {
   assert_eq(
     @diceexpr.format_stats("3d6!"),
     Some(
-      "3d6! 的统计，一共 60232219422332420608607210319252880130373121599820579470828929151343500008770615251003668974963285600393374183425901138860763651195987476407048184695552873323878789840956969404389167834861253763841198268211017628528467933317994398089216 种掷法：\n  平均值：12.60\n  最小值：3\n  最大值：1818\n  最常见：9，10，约 9.03%",
+      "3d6! 的统计：\n  平均值：12.60\n  最小值：3\n  最大值：1818\n  最常见：9，10，约 9.03%",
     ),
   )
 }

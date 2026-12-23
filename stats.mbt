@@ -210,10 +210,38 @@ pub fn format_stats(input : String) -> String? {
       }
       let (low, _) = rows[0]
       let (high, _) = rows[rows.length() - 1]
-      let mut text = expr +
-        " 的统计，一共 " +
-        total.to_string() +
-        " 种掷法：" +
+      // 重掷和爆骰的掷法数量可能有几百位甚至几千位。
+      // 这时不写掷法数量，只写百分比，和重掷、爆骰的 dist 一样。
+      let mut hide_counts = false
+      if is_reroll_explode(expr) {
+        hide_counts = rx_count_too_long(total)
+        for row in rows {
+          if rx_count_too_long(row.1) {
+            hide_counts = true
+          }
+        }
+        match condition {
+          None => ()
+          Some((op, target)) => {
+            let mut hit = BigInt::from_int(0)
+            for row in rows {
+              let (value, ways) = row
+              if stats_meets(value, op, target) {
+                hit = hit + ways
+              }
+            }
+            if rx_count_too_long(hit) {
+              hide_counts = true
+            }
+          }
+        }
+      }
+      let mut text = if hide_counts {
+        expr + " 的统计："
+      } else {
+        expr + " 的统计，一共 " + total.to_string() + " 种掷法："
+      }
+      text = text +
         "\n  平均值：" +
         stats_average_text(weighted, total) +
         "\n  最小值：" +
@@ -248,8 +276,7 @@ pub fn format_stats(input : String) -> String? {
             stats_condition_text(op) +
             target.to_string() +
             " 的概率（胜率）：" +
-            hit.to_string() +
-            " 种，约 " +
+            (if hide_counts { "约 " } else { hit.to_string() + " 种，约 " }) +
             stats_percent_big(hit, total)
         }
       }

@@ -937,6 +937,16 @@ fn rx_percent_tenths(part : BigInt, total : BigInt) -> String {
 }
 
 ///|
+/// 显示出来的掷法数量超过这么多位时，就不再写出掷法数量，只写百分比。
+const RxDisplayMaxDigits : Int32 = 15
+
+///|
+/// 看一个大整数写成十进制有没有超过 RxDisplayMaxDigits 位。
+fn rx_count_too_long(n : BigInt) -> Bool {
+  n.to_string().length() > RxDisplayMaxDigits
+}
+
+///|
 /// 把重掷或爆骰的概率分布整理成一段可以直接打印的文字。
 /// 格式和原来的概率分布一样；带成功计数时，和成功计数的分布一样。
 /// 不是重掷或爆骰表达式，或者算不出分布时，返回 None。
@@ -950,12 +960,25 @@ pub fn format_reroll_explode_distribution(expr : String) -> String? {
       for row in rows {
         total = total + row.1
       }
-      let title = if success {
-        " 的成功个数分布，一共 "
-      } else {
-        " 的概率分布，一共 "
+      // 为了让掷法数量保持整数，没用到的掷骰也算进去了，
+      // 所以爆骰和一直重掷的掷法数量可能有几百位甚至几千位。
+      // 只要有一个显示出来的掷法数量（包括总数）太长，就不写掷法数量，只写百分比。
+      let mut hide_counts = rx_count_too_long(total)
+      for row in rows {
+        if rx_count_too_long(row.1) {
+          hide_counts = true
+        }
       }
-      let mut text = expr + title + total.to_string() + " 种掷法："
+      let title = if success {
+        " 的成功个数分布"
+      } else {
+        " 的概率分布"
+      }
+      let mut text = if hide_counts {
+        expr + title + "："
+      } else {
+        expr + title + "，一共 " + total.to_string() + " 种掷法："
+      }
       for row in rows {
         let (value, ways) = row
         let label = if success {
@@ -963,11 +986,15 @@ pub fn format_reroll_explode_distribution(expr : String) -> String? {
         } else {
           "\n  总和 " + value.to_string() + "："
         }
-        text = text +
+        text = if hide_counts {
+          text + label + "约 " + rx_percent_tenths(ways, total)
+        } else {
+          text +
           label +
           ways.to_string() +
           " 种，约 " +
           rx_percent_tenths(ways, total)
+        }
       }
       Some(text)
     }
