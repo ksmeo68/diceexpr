@@ -21,6 +21,8 @@ pub(all) enum SimError {
   BadExpr
   /// 冒号后面的条件写得不对
   BadCondition
+  /// 计算过程中某一步的结果超出了 32 位整数能存的范围
+  Overflow
 }
 
 ///|
@@ -98,9 +100,10 @@ pub fn simulate(times : Int32, input : String) -> Result[String, SimError] {
     return Err(BadExpr)
   }
   // 先掷一次，看表达式能不能掷
-  match roll_once(expr) {
-    None => return Err(BadExpr)
-    Some(_) => ()
+  match eval_expr_checked(expr) {
+    (None, true) => return Err(Overflow)
+    (None, false) => return Err(BadExpr)
+    (Some(_), _) => ()
   }
   let counts : Map[Int32, Int32] = Map([])
   let mut sum = 0L
@@ -108,9 +111,10 @@ pub fn simulate(times : Int32, input : String) -> Result[String, SimError] {
   let mut high = 0
   let mut hits = 0
   for i in 0..<times {
-    let value = match roll_once(expr) {
-      Some(v) => v
-      None => return Err(BadExpr)
+    let value = match eval_expr_checked(expr) {
+      (Some(v), _) => v
+      (None, true) => return Err(Overflow)
+      (None, false) => return Err(BadExpr)
     }
     if i == 0 || value < low {
       low = value

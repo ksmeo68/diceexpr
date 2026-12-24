@@ -79,6 +79,8 @@ fn run_sim(parts : Array[String]) -> Unit {
         parts[0],
       )
     Err(BadExpr) => println("看不懂这个表达式：" + expr)
+    Err(Overflow) =>
+      println("计算结果超出了能表示的范围，算不出：" + expr)
     Err(BadCondition) =>
       println(
         "看不懂冒号后面的条件，条件要写成 >=、>、<=、<、= 或 == 加一个数字，例如 sim 1000 2d6:>=7：" +
@@ -323,9 +325,13 @@ fn print_roll_plain(expr : String) -> Unit {
     Some(text) => println(text)
     None =>
       // 旧写法读不懂时，再按括号和加减乘除的混合运算来算
-      match @lib.eval_expr(expr) {
-        Some(value) => println(expr + " = " + value.to_string())
-        None => println("看不懂这个表达式：" + expr)
+      match @lib.eval_expr_checked(expr) {
+        (Some(value), _) => println(expr + " = " + value.to_string())
+        (None, true) =>
+          println(
+            "计算结果超出了能表示的范围，算不出：" + expr,
+          )
+        (None, false) => println("看不懂这个表达式：" + expr)
       }
   }
 }

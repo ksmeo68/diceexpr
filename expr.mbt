@@ -334,117 +334,181 @@ fn expr_roll_dice(dice : String) -> Int32? {
 }
 
 ///|
+/// 计算混合运算时，一步计算的结果。
+priv enum ExprStep {
+  /// 算出了结果，第二个数是算完后的位置
+  StepOk(Int64, Int32)
+  /// 写法不对、括号不配对，或者除以 0
+  StepBad
+  /// 某一步的结果超出了 32 位整数能存的范围
+  StepOverflow
+}
+
+///|
+/// 判断一个结果是不是在 32 位整数的范围内。
+fn expr_fits_int32(value : Int64) -> Bool {
+  value >= -2147483648L && value <= 2147483647L
+}
+
+///|
 /// 读一个基本部分：整数、骰子、括号里的表达式，或者前面带正负号的部分。
 fn expr_primary(
   tokens : Array[ExprToken],
   pos : Int32,
   depth : Int32,
-) -> (Int32, Int32)? {
+) -> ExprStep {
   if depth > 32 || pos >= tokens.length() {
-    return None
+    return StepBad
   }
   match tokens[pos] {
-    ExNum(value) => Some((value, pos + 1))
+    ExNum(value) => StepOk(value.to_int64(), pos + 1)
     ExDice(dice) =>
       match expr_roll_dice(dice) {
-        Some(value) => Some((value, pos + 1))
-        None => None
+        Some(value) => StepOk(value.to_int64(), pos + 1)
+        None => StepBad
       }
     ExPlus => expr_primary(tokens, pos + 1, depth + 1)
     ExMinus =>
       match expr_primary(tokens, pos + 1, depth + 1) {
-        Some((value, next)) => Some((-value, next))
-        None => None
+        StepOk(value, next) =>
+          // 先在 64 位整数里取相反数，再检查有没有超出范围
+          if expr_fits_int32(-value) {
+            StepOk(-value, next)
+          } else {
+            StepOverflow
+          }
+        other => other
       }
     ExLParen =>
       match expr_sum(tokens, pos + 1, depth + 1) {
-        Some((value, next)) =>
+        StepOk(value, next) =>
           if next < tokens.length() && tokens[next] is ExRParen {
-            Some((value, next + 1))
+            StepOk(value, next + 1)
           } else {
-            None
+            StepBad
           }
-        None => None
+        other => other
       }
-    _ => None
+    _ => StepBad
   }
 }
 
 ///|
 /// 读乘法和除法。除法是整数除法，除以 0 时失败。
+/// 用 64 位整数计算，乘出来的结果超出 32 位整数范围时返回 StepOverflow。
 fn expr_product(
   tokens : Array[ExprToken],
   pos : Int32,
   depth : Int32,
-) -> (Int32, Int32)? {
+) -> ExprStep {
   match expr_primary(tokens, pos, depth) {
-    None => None
-    Some((first, next)) => {
+    StepOk(first, next) => {
       let mut value = first
       let mut i = next
-      let mut failed = false
-      while !failed &&
+      let mut failed = StepOk(0L, 0)
+      let mut stopped = false
+      while !stopped &&
             i < tokens.length() &&
             (tokens[i] is ExStar || tokens[i] is ExSlash) {
         let is_mul = tokens[i] is ExStar
         match expr_primary(tokens, i + 1, depth) {
-          None => failed = true
-          Some((rhs, after)) =>
+          StepOk(rhs, after) =>
             if is_mul {
-              value = value * rhs
-              i = after
-            } else if rhs == 0 {
-              failed = true
+              let product = value * rhs
+              if expr_fits_int32(product) {
+                value = product
+                i = after
+              } else {
+                failed = StepOverflow
+                stopped = true
+              }
+            } else if rhs == 0L {
+              failed = StepBad
+              stopped = true
+            } else if value == -2147483648L && rhs == -1L {
+              // 最小的 32 位整数除以 -1，结果会超出范围
+              failed = StepOverflow
+              stopped = true
             } else {
               value = value / rhs
               i = after
             }
+          other => {
+            failed = other
+            stopped = true
+          }
         }
       }
-      if failed {
-        None
+      if stopped {
+        failed
       } else {
-        Some((value, i))
+        StepOk(value, i)
       }
     }
+    other => other
   }
 }
 
 ///|
 /// 读加法和减法。
-fn expr_sum(
-  tokens : Array[ExprToken],
-  pos : Int32,
-  depth : Int32,
-) -> (Int32, Int32)? {
+/// 用 64 位整数计算，加出来或减出来的结果超出 32 位整数范围时返回 StepOverflow。
+fn expr_sum(tokens : Array[ExprToken], pos : Int32, depth : Int32) -> ExprStep {
   match expr_product(tokens, pos, depth) {
-    None => None
-    Some((first, next)) => {
+    StepOk(first, next) => {
       let mut value = first
       let mut i = next
-      let mut failed = false
-      while !failed &&
+      let mut failed = StepOk(0L, 0)
+      let mut stopped = false
+      while !stopped &&
             i < tokens.length() &&
             (tokens[i] is ExPlus || tokens[i] is ExMinus) {
         let is_add = tokens[i] is ExPlus
         match expr_product(tokens, i + 1, depth) {
-          None => failed = true
-          Some((rhs, after)) => {
-            if is_add {
-              value = value + rhs
+          StepOk(rhs, after) => {
+            let result = if is_add { value + rhs } else { value - rhs }
+            if expr_fits_int32(result) {
+              value = result
+              i = after
             } else {
-              value = value - rhs
+              failed = StepOverflow
+              stopped = true
             }
-            i = after
+          }
+          other => {
+            failed = other
+            stopped = true
           }
         }
       }
-      if failed {
-        None
+      if stopped {
+        failed
       } else {
-        Some((value, i))
+        StepOk(value, i)
       }
     }
+    other => other
+  }
+}
+
+///|
+/// 计算混合运算表达式，并区分算出结果、写法不对和结果超出范围三种情况。
+fn expr_eval_step(expr : String) -> ExprStep {
+  match expr_tokenize(expr) {
+    None => StepBad
+    Some(tokens) =>
+      if tokens.length() == 0 {
+        StepBad
+      } else {
+        match expr_sum(tokens, 0, 0) {
+          StepOk(value, next) =>
+            if next == tokens.length() {
+              StepOk(value, next)
+            } else {
+              StepBad
+            }
+          other => other
+        }
+      }
   }
 }
 
@@ -453,22 +517,22 @@ fn expr_sum(
 /// 也支持成功计数，比如 "6d6>=4 + 1" 或 "(6d6>=4) * 2"。
 /// 支持括号、加、减、乘、除，乘除优先于加减，括号最优先。
 /// 除法只保留整数部分。写法不对、括号不配对或除以 0 时返回 None。
+/// 计算过程中某一步的结果超出 32 位整数范围时，也返回 None，不会给出错误的数字。
 pub fn eval_expr(expr : String) -> Int32? {
-  match expr_tokenize(expr) {
-    None => None
-    Some(tokens) =>
-      if tokens.length() == 0 {
-        None
-      } else {
-        match expr_sum(tokens, 0, 0) {
-          Some((value, next)) =>
-            if next == tokens.length() {
-              Some(value)
-            } else {
-              None
-            }
-          None => None
-        }
-      }
+  match expr_eval_step(expr) {
+    StepOk(value, _) => Some(value.to_int())
+    _ => None
+  }
+}
+
+///|
+/// 计算混合运算表达式，一次计算同时给出结果和是不是超出范围。
+/// 返回 (结果, 是否因为某一步超出 32 位整数范围而算不出)。
+/// 写法不对时结果是 None，第二个值是 false。
+pub fn eval_expr_checked(expr : String) -> (Int32?, Bool) {
+  match expr_eval_step(expr) {
+    StepOk(value, _) => (Some(value.to_int()), false)
+    StepOverflow => (None, true)
+    StepBad => (None, false)
   }
 }
