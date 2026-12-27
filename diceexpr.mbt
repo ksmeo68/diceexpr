@@ -449,40 +449,117 @@ fn distribution_keep(
 }
 
 ///|
+/// 用大整数算出 NdM 的每个总和各有多少种掷法。
+/// 骰子很多时，掷法数量会超过普通整数能存的范围，所以这里用大整数。
+/// 用前缀和来算，避免每个总和都把各个面数重新加一遍。
+fn distribution_ndm_big(count : Int32, sides : Int32) -> Array[BigInt] {
+  let max_sum = count * sides
+  let mut current : Array[BigInt] = []
+  for _ in 0..<(max_sum + 1) {
+    current.push(BigInt::from_int(0))
+  }
+  current[0] = BigInt::from_int(1)
+  for _ in 0..<count {
+    // prefix[i] 是 current[0] 到 current[i] 的总和
+    let prefix : Array[BigInt] = []
+    let mut running = BigInt::from_int(0)
+    for sum in 0..<(max_sum + 1) {
+      running = running + current[sum]
+      prefix.push(running)
+    }
+    let next : Array[BigInt] = []
+    for sum in 0..<(max_sum + 1) {
+      // 新掷出的点数在 1 到 sides 之间，所以看前面 sides 个位置
+      let right = sum - 1
+      let left = sum - sides - 1
+      let mut ways = BigInt::from_int(0)
+      if right >= 0 {
+        ways = prefix[right]
+        if left >= 0 {
+          ways = ways - prefix[left]
+        }
+      }
+      next.push(ways)
+    }
+    current = next
+  }
+  current
+}
+
+///|
+/// 算出不带保留的骰子表达式，每个总和各有多少种掷法，数量用大整数。
+/// 支持 "2d6"、"2d6+3"、"2d6-1"。写法不对时返回 None。
+fn distribution_plain_big(expr : String) -> Array[(Int32, BigInt)]? {
+  match parse_ndm_mod(expr) {
+    None => None
+    Some((count, sides, modifier)) => {
+      let ways = distribution_ndm_big(count, sides)
+      let result : Array[(Int32, BigInt)] = []
+      for sum in 0..<ways.length() {
+        if !ways[sum].is_zero() {
+          result.push((sum + modifier, ways[sum]))
+        }
+      }
+      Some(result)
+    }
+  }
+}
+
+///|
+/// 算出普通写法或保留写法的概率分布，数量用大整数。
+/// 保留写法的掷法不会超过 100 万种，所以直接把原来的数量转成大整数。
+fn distribution_big(expr : String) -> Array[(Int32, BigInt)]? {
+  match parse_ndm_keep(expr) {
+    Some((count, sides, keep, highest)) =>
+      match distribution_keep(count, sides, keep, highest) {
+        None => None
+        Some(rows) =>
+          Some(rows.map(fn(row) { (row.0, BigInt::from_int(row.1)) }))
+      }
+    None => distribution_plain_big(expr)
+  }
+}
+
+///|
 /// 把概率分布整理成一段可以直接打印的文字。
 /// 每一行写出总和、有多少种掷法，以及大约占百分之多少。
 /// 写法不对时返回 None。
 pub fn format_distribution(expr : String) -> String? {
-  match distribution(expr) {
+  match distribution_big(expr) {
     None => None
     Some(rows) => {
-      let mut total = 0
+      let mut total = BigInt::from_int(0)
       for row in rows {
         let (_sum, ways) = row
         total = total + ways
       }
-      let mut text = expr +
-        " 的概率分布，一共 " +
-        total.to_string() +
-        " 种掷法："
+      // 掷法数量超过 15 位时，不再写出掷法数量，只写百分比
+      let mut hide_counts = rx_count_too_long(total)
+      for row in rows {
+        if rx_count_too_long(row.1) {
+          hide_counts = true
+        }
+      }
+      let text = StringBuilder()
+      if hide_counts {
+        text.write_string(expr + " 的概率分布：")
+      } else {
+        text.write_string(
+          expr +
+          " 的概率分布，一共 " +
+          total.to_string() +
+          " 种掷法：",
+        )
+      }
       for row in rows {
         let (sum, ways) = row
-        // 先放大 1000 倍再除，得到保留一位小数的百分比
-        let tenths = ways * 1000 / total
-        let whole = tenths / 10
-        let frac = tenths % 10
-        text = text +
-          "\n  总和 " +
-          sum.to_string() +
-          "：" +
-          ways.to_string() +
-          " 种，约 " +
-          whole.to_string() +
-          "." +
-          frac.to_string() +
-          "%"
+        text.write_string("\n  总和 " + sum.to_string() + "：")
+        if !hide_counts {
+          text.write_string(ways.to_string() + " 种，")
+        }
+        text.write_string("约 " + rx_percent_tenths(ways, total))
       }
-      Some(text)
+      Some(text.to_string())
     }
   }
 }

@@ -16,11 +16,8 @@ fn stats_rows(expr : String) -> Array[(Int64, BigInt)]? {
       )
     None => ()
   }
-  match distribution(expr) {
-    Some(rows) =>
-      return Some(
-        rows.map(fn(row) { (row.0.to_int64(), BigInt::from_int(row.1)) }),
-      )
+  match distribution_big(expr) {
+    Some(rows) => return Some(rows.map(fn(row) { (row.0.to_int64(), row.1) }))
     None => ()
   }
   match distribution_advantage(expr) {
@@ -220,7 +217,9 @@ pub fn format_stats(input : String) -> String? {
       // 这时不写掷法数量，只写百分比，和重掷、爆骰的 dist 一样。
       let mut hide_counts = false
       // 混合运算的掷法数量也可能很长，同样只写百分比
-      if is_reroll_explode(expr) || mix_stats_expr(expr) {
+      if is_reroll_explode(expr) ||
+        mix_stats_expr(expr) ||
+        distribution_big(expr) is Some(_) {
         hide_counts = rx_count_too_long(total)
         for row in rows {
           if rx_count_too_long(row.1) {

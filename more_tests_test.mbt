@@ -720,3 +720,42 @@ test "各个入口都拒绝错误写法" {
     assert_eq(@diceexpr.format_stats(bad), None)
   }
 }
+
+///|
+/// 骰子很多时，概率分布的掷法数量不会再变成负数，也不会因为总数变成 0 而算不出。
+test "骰子很多时概率分布的掷法数量仍然正确" {
+  match @diceexpr.format_distribution("12d6") {
+    Some(text) => assert_true(text.contains("一共 2176782336 种掷法"))
+    None => fail("12d6 应该能算出概率分布")
+  }
+  match @diceexpr.format_distribution("18d6") {
+    Some(text) => assert_true(text.contains("一共 101559956668416 种掷法"))
+    None => fail("18d6 应该能算出概率分布")
+  }
+  match @diceexpr.format_distribution("20d6") {
+    Some(text) => {
+      assert_true(text.contains("20d6 的概率分布："))
+      assert_false(text.contains("一共"))
+      assert_false(text.contains("-"))
+    }
+    None => fail("20d6 应该能算出概率分布")
+  }
+  match @diceexpr.format_distribution("100d6+1") {
+    Some(text) => {
+      assert_true(text.contains("100d6+1 的概率分布："))
+      assert_false(text.contains("-"))
+    }
+    None => fail("100d6+1 应该能算出概率分布")
+  }
+  match @diceexpr.format_stats("20d6") {
+    Some(text) => {
+      assert_true(text.contains("平均值：70.00"))
+      assert_false(text.contains("一共"))
+    }
+    None => fail("20d6 应该能算出统计")
+  }
+  match @diceexpr.format_distribution("2d6") {
+    Some(text) => assert_true(text.contains("一共 36 种掷法"))
+    None => fail("2d6 应该能算出概率分布")
+  }
+}

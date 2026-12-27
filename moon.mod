@@ -15,7 +15,7 @@ version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = ""
+repository = "https://github.com/ksmeo68/diceexpr"
 
 license = "MIT"
 
@@ -23,4 +23,4 @@ keywords = [ ]
 
 preferred_target = "wasm"
 
-description = ""
+description = "一个用 MoonBit 编写的骰子表达式库"
