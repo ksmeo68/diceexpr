@@ -225,6 +225,12 @@ fn print_stats(input : String) -> Unit {
       }
       if @lib.distribution_reroll_explode(expr) is TooBig {
         println("这个表达式太大，算不出统计：" + input)
+      } else if @lib.distribution_mixed(expr) is MixTooBig {
+        println("这个表达式太大，算不出统计：" + input)
+      } else if @lib.distribution_mixed(expr) is MixOverflow {
+        println(
+          "计算结果超出了能表示的范围，算不出：" + input,
+        )
       } else {
         println(
           "看不懂这个统计表达式，或者算不出它的概率分布：" +
@@ -270,7 +276,7 @@ fn print_usage() -> Unit {
     "重掷和爆骰也可以放进混合运算，例如 \"(4d6r1 + 2) * 2\"，带 ! 的表达式请用引号括起来。",
   )
   println(
-    "重掷和爆骰可以用 dist 看概率分布，也可以用 stats 看统计，例如 dist 4d6r1、\"dist 3d6!\"、\"stats 4d6r1:>=12\"。放进混合运算的重掷和爆骰不能用 dist 和 stats。",
+    "重掷和爆骰可以用 dist 看概率分布，也可以用 stats 看统计，例如 dist 4d6r1、\"dist 3d6!\"、\"stats 4d6r1:>=12\"。放进混合运算的重掷和爆骰也可以用 dist 和 stats。",
   )
   println(
     "优势和劣势：d20adv 掷两次 d20 取较高的一次，d20dis 掷两次 d20 取较低的一次。骰子个数可以不写，也可以带修正值，例如 1d20adv、2d6dis、d20adv+5。",
@@ -349,7 +355,11 @@ fn print_distribution(expr : String) -> Unit {
             None =>
               match @lib.format_reroll_explode_distribution(expr) {
                 Some(text) => println(text)
-                None => print_distribution_rest(expr)
+                None =>
+                  match @lib.format_mixed_distribution(expr) {
+                    Some(text) => println(text)
+                    None => print_distribution_rest(expr)
+                  }
               }
           }
       }
@@ -365,7 +375,13 @@ fn print_distribution_rest(expr : String) -> Unit {
   } else if @lib.parse_success(expr) is Some(_) {
     println("这个表达式的掷法太多，算不出概率分布：" + expr)
   } else {
-    println("看不懂这个表达式：" + expr)
+    match @lib.distribution_mixed(expr) {
+      MixTooBig =>
+        println("这个表达式太大，算不出概率分布：" + expr)
+      MixOverflow =>
+        println("计算结果超出了能表示的范围，算不出：" + expr)
+      _ => println("看不懂这个表达式：" + expr)
+    }
   }
 }
 

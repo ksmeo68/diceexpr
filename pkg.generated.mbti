@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "ksmeo68/diceexpr"
 
 import {
@@ -10,6 +10,8 @@ import {
 pub fn distribution(String) -> Array[(Int32, Int32)]?
 
 pub fn distribution_advantage(String) -> Array[(Int64, Int64)]?
+
+pub fn distribution_mixed(String) -> MixDistResult
 
 pub fn distribution_ndm(String) -> Array[Int32]?
 
@@ -32,6 +34,8 @@ pub fn explain_success(String) -> String?
 pub fn format_advantage_distribution(String) -> String?
 
 pub fn format_distribution(String) -> String?
+
+pub fn format_mixed_distribution(String) -> String?
 
 pub fn format_reroll_explode_distribution(String) -> String?
 
@@ -80,6 +84,13 @@ pub fn split_interactive_line(String) -> Array[String]
 // Errors
 
 // Types and methods
+pub(all) enum MixDistResult {
+  MixNot
+  MixTooBig
+  MixOverflow
+  MixRows(Array[(Int64, @bigint.BigInt)])
+}
+
 pub(all) enum RxDistResult {
   NotRx
   TooBig

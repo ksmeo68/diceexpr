@@ -6,7 +6,7 @@
 
 ///|
 /// 找出表达式能算出的概率分布，统一写成 (结果, 掷法数量)，数量用大整数。
-/// 依次尝试成功计数、普通写法和保留、优势和劣势、重掷和爆骰。
+/// 依次尝试成功计数、普通写法和保留、优势和劣势、重掷和爆骰，最后是混合运算。
 /// 算不出分布时返回 None。
 fn stats_rows(expr : String) -> Array[(Int64, BigInt)]? {
   match distribution_success(expr) {
@@ -29,7 +29,13 @@ fn stats_rows(expr : String) -> Array[(Int64, BigInt)]? {
     None => ()
   }
   match distribution_reroll_explode(expr) {
-    RxRows(rows, _) => Some(rows.map(fn(row) { (row.0.to_int64(), row.1) }))
+    RxRows(rows, _) =>
+      return Some(rows.map(fn(row) { (row.0.to_int64(), row.1) }))
+    _ => ()
+  }
+  // 前面都算不出时，再按括号和加减乘除的混合运算来算
+  match distribution_mixed(expr) {
+    MixRows(rows) => Some(rows)
     _ => None
   }
 }
@@ -213,7 +219,8 @@ pub fn format_stats(input : String) -> String? {
       // 重掷和爆骰的掷法数量可能有几百位甚至几千位。
       // 这时不写掷法数量，只写百分比，和重掷、爆骰的 dist 一样。
       let mut hide_counts = false
-      if is_reroll_explode(expr) {
+      // 混合运算的掷法数量也可能很长，同样只写百分比
+      if is_reroll_explode(expr) || mix_stats_expr(expr) {
         hide_counts = rx_count_too_long(total)
         for row in rows {
           if rx_count_too_long(row.1) {
@@ -282,5 +289,20 @@ pub fn format_stats(input : String) -> String? {
       }
       Some(text)
     }
+  }
+}
+
+///|
+/// 判断统计用的是不是混合运算的分布。
+/// 前面几种写法都算不出、但混合运算能算出时，返回 true。
+fn mix_stats_expr(expr : String) -> Bool {
+  if distribution_success(expr) is Some(_) ||
+    distribution(expr) is Some(_) ||
+    distribution_advantage(expr) is Some(_) {
+    return false
+  }
+  match distribution_reroll_explode(expr) {
+    NotRx => distribution_mixed(expr) is MixRows(_)
+    _ => false
   }
 }
