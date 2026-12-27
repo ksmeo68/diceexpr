@@ -102,6 +102,8 @@ diceexpr
 - git clone https://github.com/ksmeo68/diceexpr
 - cd diceexpr
 
+要把这个库加到别的 MoonBit 项目里时，可以运行 moon add ksmeo68/diceexpr
+
 命令行使用
 
 安装 MoonBit 后，在项目目录里运行以下命令
